@@ -55,6 +55,11 @@ MAME settings has **MAME engine**: *MAME 2003-Plus* (the default; ROMs from its 
 needs Latest MAME, plus each game's ROM zip and its MAME artwork zip in the artwork folder.
 Each engine has its own settings.
 
+## Updating engines
+**Update engines** in the menu downloads the newest Latest MAME or PPSSPP engine from libretro
+(a large download). **Use the built-in engines** goes back if a new one misbehaves. ROM sets may
+need updating to match a newer MAME.
+
 ## Artwork
 Cabinet fetches missing covers from the LaunchBox Games Database in the background. The first
 time, it downloads LaunchBox's game list (about 110 MB; use Wi-Fi). Your own pictures in the

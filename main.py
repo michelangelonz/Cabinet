@@ -43,8 +43,20 @@ def base_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def cores_dir():
+    """Where downloaded engines live: Android only runs code from private storage."""
+    if platform == "android":
+        from jnius import autoclass
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        return os.path.join(activity.getFilesDir().getAbsolutePath(), "cores")
+    return os.path.join(base_dir(), "cores")
+
+
 def core_path(is_psp=False, latest=False):
     name = "ppsspp" if is_psp else "mame" if latest else "mame2003_plus"
+    newer = updater.current(cores_dir(), name)  # only ever set for mame and ppsspp
+    if newer:
+        return newer
     if platform == "android":
         return f"lib{name}.so"  # packaged inside the APK
     ext = {"win": "dll", "macosx": "dylib"}.get(platform, "so")
@@ -136,6 +148,7 @@ class MenuScreen(Screen):
             ("ROM folder", app.choose_folder),
             ("Artwork folder", app.choose_art_folder),
             ("Get artwork", app.fetch_art),
+            ("Update engines", app.update_engines),
             ("Scan", self.refresh),
             ("Exit", app.stop),
         ], self.refresh, app.icon)
@@ -331,6 +344,9 @@ class CabinetApp(App):
     def build(self):
         self.base = base_dir()
         self.fetcher = artfetch.Fetcher(self.base, self.art_found, self.art_report)
+        self.engines = updater.Updater(
+            cores_dir(), self.core_dirs()[0],
+            platform if platform in ("android", "win") else "linux", self.engine_report)
         self.settings = os.path.join(self.base, "settings.json")
         settings = libretro.load_chosen(self.settings)
         self.rom_dir = settings.get("rom_dir", os.path.join(self.base, "roms"))
@@ -367,6 +383,24 @@ class CabinetApp(App):
         """Look again for every game still without a picture."""
         self.fetcher.stop()
         self.menu.refresh()
+
+    @mainthread
+    def engine_report(self, message):
+        self.menu.status.text = message
+
+    def update_engines(self):
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(8))
+        popup = Popup(title="Update engines", content=box, size_hint=(0.8, 0.7))
+        for index, text in enumerate(self.engines.choices()):
+            button = Button(text=text)
+
+            def pick(_, index=index):
+                popup.dismiss()
+                self.engines.choose(index)
+
+            button.bind(on_release=pick)
+            box.add_widget(button)
+        popup.open()
 
     def choose_art_folder(self):
         self.browse(self.art_dir or self.rom_dir, self.set_art_dir, "ARTWORK FOLDER")
@@ -481,6 +515,7 @@ class CabinetApp(App):
     def check_tv(self, *_):
         """Follow a TV being plugged in, cast to, or disconnected mid-game."""
         import tv
+import updater
         display = tv.find_display()
         if self.tv and (display is None or display.getDisplayId() != self.tv.display_id):
             self.close_tv()

@@ -14,6 +14,7 @@ import wx
 
 import art
 import artfetch
+import updater
 import games
 import libretro as lr
 import psp
@@ -143,6 +144,10 @@ class Frame(wx.Frame):
 
         self.query = ""
         self.fetcher = artfetch.Fetcher(BASE, self.art_found, self.art_report)
+        self.engines = updater.Updater(
+            os.path.join(BASE, "cores"), os.path.join(BASE, "system"),
+            "win" if sys.platform == "win32" else "linux",
+            lambda message: wx.CallAfter(self.SetStatusText, message))
         self.menu = wx.Panel(self)
         self.list = Shelf(self.menu, self.play)
         logo = os.path.join(BASE, "icon.png")
@@ -157,6 +162,7 @@ class Frame(wx.Frame):
             ("ROM folder", self.choose_folder),
             ("Artwork folder", self.choose_art_folder),
             ("Get artwork", self.fetch_art),
+            ("Update engines", self.update_engines),
             ("Scan", self.refresh),
             ("Exit", self.Close),
         ]
@@ -238,6 +244,16 @@ class Frame(wx.Frame):
         """Look again for every game still without a picture."""
         self.fetcher.stop()
         self.refresh()
+        self.list.SetFocus()
+
+    def core_file(self, name, built_in):
+        return updater.current(self.engines.folder, name) or built_in
+
+    def update_engines(self):
+        with wx.SingleChoiceDialog(self, "Newer engines come from libretro.",
+                                   "Update engines", self.engines.choices()) as dialog:
+            if dialog.ShowModal() == wx.ID_OK:
+                self.engines.choose(dialog.GetSelection())
         self.list.SetFocus()
 
     def choose_folder(self):
@@ -370,10 +386,10 @@ class Frame(wx.Frame):
         try:
             if is_psp:
                 psp.prepare(os.path.join(BASE, "system"), BASE)
-                core, option_list, values = PSP_CORE, lr.PSP_OPTION_LIST, chosen
+                core, option_list, values = self.core_file("ppsspp", PSP_CORE), lr.PSP_OPTION_LIST, chosen
             else:
                 option_list, values = lr.mame_settings(chosen, latest)
-                core = NEW_CORE if latest else CORE
+                core = self.core_file("mame", NEW_CORE) if latest else CORE
                 art.give_mame(self.art_dir, name, os.path.join(self.rom_dir, name),
                               os.path.join(BASE, "system"), latest)
             self.core = lr.Core(core, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
