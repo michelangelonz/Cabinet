@@ -50,11 +50,13 @@ The core has its own licence, which does not allow commercial use.
 | Full screen | F11 | |
 
 ## Options
-Both versions have their own options screen (MAME settings in the side menu). It lists screen size, plus the core's own settings once you have started a game. Changes apply the next time a game starts.
-Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu (DIP switches and so on).
+The side menu has **MAME settings** and **PPSSPP settings**: screen size, then the engine's own
+options, each kept separately. Changes apply the next time a game starts. A few are left out because
+Cabinet cannot honour them (graphics backend, VR, network addresses typed digit by digit).
+Turn on MAME's "Display MAME Menu" to reach its in-game menu (DIP switches and so on).
 
 ## Picking a game
-A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, ROM folder, Scan, Exit) opens from the icon or title, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
+A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, PPSSPP settings, ROM folder, Scan, Exit) opens from the icon or title, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
 
 ## Controls on Android
 On screen: stick and d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), and Coin, Start and End in the top left.

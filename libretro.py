@@ -213,6 +213,8 @@ class Core:
 
     def _start_gl(self, hw):
         import glctx
+        if hw.context_type not in (1, 2, 3, 4, 5):  # OpenGL only, not Vulkan or Direct3D
+            return False
         try:
             self.gl = self.gl or glctx.Context()
         except (OSError, ImportError) as e:  # the core falls back to software
@@ -265,6 +267,7 @@ class Core:
 OPTION_LIST = "core_options.json"
 PSP_OPTION_LIST = "psp_options.json"
 SCREEN_KEY = "cabinet_screen"
+PSP_SCREEN_KEY = "cabinet_psp_screen"
 SCREEN_SIZES = ["Original shape", "A bit wider", "Stretch to fill"]
 
 
@@ -280,13 +283,23 @@ def fit(width, height, aspect, mode):
     return int(w), int(h)
 
 
-def read_options(core_path, system_dir, save_dir):
-    """The settings screen: ours, then the core's from the last game loaded."""
-    core = Core(core_path, system_dir, save_dir)  # fails here if the core is missing
-    core.close()
-    options = {SCREEN_KEY: ("Screen size", SCREEN_SIZES)}
-    for name in (OPTION_LIST, PSP_OPTION_LIST):
-        options.update(load_chosen(os.path.join(save_dir, name)))
+# settings Cabinet leaves out: ones it cannot honour (graphics backend, VR, moved
+# folders), per-game clock speeds, and network addresses entered digit by digit
+HIDDEN = ("ppsspp_backend", "ppsspp_vr_mode", "core_sys_subfolder", "core_save_subfolder",
+          "_cpu_clock_scale", "change_mac_address", "pro_ad_hoc_server_address")
+
+
+def read_options(bundle_dir, save_dir, is_psp):
+    """One engine's settings screen: screen size, then everything the engine offers.
+
+    The list shipped with Cabinet is there from the start; the one saved when a
+    game last loaded takes over from it.
+    """
+    core = load_chosen(os.path.join(bundle_dir, "psp_settings.json" if is_psp
+                                    else "mame_settings.json"))
+    core.update(load_chosen(os.path.join(save_dir, PSP_OPTION_LIST if is_psp else OPTION_LIST)))
+    options = {PSP_SCREEN_KEY if is_psp else SCREEN_KEY: ("Screen size", SCREEN_SIZES)}
+    options.update((k, v) for k, v in core.items() if not any(word in k for word in HIDDEN))
     return options
 
 

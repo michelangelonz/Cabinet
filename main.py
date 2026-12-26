@@ -130,6 +130,7 @@ class MenuScreen(Screen):
             ("Search", None),
             ("About", app.about),
             ("MAME settings", app.show_options),
+            ("PPSSPP settings", app.show_psp_options),
             ("ROM folder", app.choose_folder),
             ("Artwork folder", app.choose_art_folder),
             ("Scan", self.refresh),
@@ -245,6 +246,8 @@ class OptionsScreen(Screen):
         back = Button(text="BACK", size_hint_y=None, height=dp(48))
         back.bind(on_release=lambda _: setattr(app.sm, "current", "menu"))
         root.add_widget(back)
+        self.heading = Label(size_hint_y=None, height=dp(32), font_size=dp(20), bold=True)
+        root.add_widget(self.heading)
         self.rows = GridLayout(cols=1, spacing=dp(4), size_hint_y=None)
         self.rows.bind(minimum_height=self.rows.setter("height"))
         scroll = ScrollView()
@@ -252,13 +255,16 @@ class OptionsScreen(Screen):
         root.add_widget(scroll)
         self.add_widget(root)
 
-    def fill(self, options):
+    def fill(self, heading, options):
+        self.heading.text = heading
         path = os.path.join(self.app.base, "options.json")
         chosen = libretro.load_chosen(path)
         self.rows.clear_widgets()
         for key, (desc, choices) in options.items():
             value = chosen.get(key, choices[0])
-            row = Button(text=f"{desc}:  {value}", size_hint_y=None, height=dp(48))
+            row = Button(text=f"{desc}:  {value}", size_hint_y=None, height=dp(48),
+                         halign="center", valign="middle")
+            row.bind(size=lambda w, size: setattr(w, "text_size", size))
 
             def step(button, key=key, desc=desc, choices=choices):
                 current = chosen.get(key, choices[0])
@@ -373,13 +379,14 @@ class CabinetApp(App):
     def core_dirs(self):
         return os.path.join(self.base, "system"), os.path.join(self.base, "saves")
 
-    def show_options(self):
-        try:
-            self.options.fill(libretro.read_options(core_path(), *self.core_dirs()))
-        except OSError as e:
-            self.menu.status.text = f"Could not load the MAME core: {e}"
-            return
+    def show_options(self, is_psp=False):
+        here = os.path.dirname(os.path.abspath(__file__))
+        self.options.fill("PPSSPP settings" if is_psp else "MAME settings",
+                          libretro.read_options(here, self.core_dirs()[1], is_psp))
         self.sm.current = "options"
+
+    def show_psp_options(self):
+        self.show_options(True)
 
     def play(self, name):
         try:
@@ -413,7 +420,8 @@ class CabinetApp(App):
             return
         self.game.controls.set_psp(is_psp)
         self.pad.analog_mode(is_psp)
-        self.screen_mode = chosen.get(libretro.SCREEN_KEY, libretro.SCREEN_SIZES[0])
+        self.screen_mode = chosen.get(libretro.PSP_SCREEN_KEY if is_psp else libretro.SCREEN_KEY,
+                                      libretro.SCREEN_SIZES[0])
         self.game.view.mode = self.screen_mode
         self.game.view.key = None
         self.audio = Audio(self.core.sample_rate)

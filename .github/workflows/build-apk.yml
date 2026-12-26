@@ -79,7 +79,7 @@ jobs:
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip
           7z e core.zip mame2003_plus_libretro.dll -odist/Cabinet -y
           test -s dist/Cabinet/mame2003_plus_libretro.dll
-          cp icon.ico icon.png dist/Cabinet/
+          cp icon.ico icon.png mame_settings.json psp_settings.json dist/Cabinet/
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/ppsspp_libretro.dll.zip
           7z e core.zip ppsspp_libretro.dll -odist/Cabinet -y
           test -s dist/Cabinet/ppsspp_libretro.dll

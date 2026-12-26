@@ -150,6 +150,7 @@ class Frame(wx.Frame):
             ("Search", self.search),
             ("About", self.about),
             ("MAME settings", self.show_options),
+            ("PPSSPP settings", self.show_psp_options),
             ("ROM folder", self.choose_folder),
             ("Artwork folder", self.choose_art_folder),
             ("Scan", self.refresh),
@@ -170,6 +171,9 @@ class Frame(wx.Frame):
         self.opt_list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.change(1))
         column = wx.BoxSizer(wx.VERTICAL)
         column.Add(back, 0, wx.ALL, 10)
+        self.heading = wx.StaticText(self.opts)
+        self.heading.SetFont(wx.Font(wx.FontInfo(18).Bold()))
+        column.Add(self.heading, 0, wx.LEFT | wx.BOTTOM, 10)
         column.Add(wx.StaticText(self.opts, label="Left/Right changes a setting. Esc or B goes back."),
                    0, wx.LEFT | wx.BOTTOM, 10)
         column.Add(self.opt_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -280,13 +284,11 @@ class Frame(wx.Frame):
             event.Skip()
 
     # ---- options screen --------------------------------------------
-    def show_options(self):
-        try:
-            self.options = lr.read_options(CORE, os.path.join(BASE, "system"),
-                                           os.path.join(BASE, "saves"))
-        except OSError as e:
-            self.SetStatusText(f"Could not load the MAME core: {e}")
-            return
+    def show_options(self, is_psp=False):
+        # a packaged .exe has the shipped lists beside it, like its icon
+        here = BASE if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        self.options = lr.read_options(here, os.path.join(BASE, "saves"), is_psp)
+        self.heading.SetLabel("PPSSPP settings" if is_psp else "MAME settings")
         self.chosen = lr.load_chosen(OPTIONS)
         self.menu.Hide()
         self.opts.Show()
@@ -330,6 +332,9 @@ class Frame(wx.Frame):
         else:
             event.Skip()
 
+    def show_psp_options(self):
+        self.show_options(True)
+
     # ---- game ------------------------------------------------------
     def play(self):
         i = self.list.index if self.games else -1
@@ -359,7 +364,8 @@ class Frame(wx.Frame):
             self.fail(f"{name} would not load.\n\n{why}")
             return
         self.pad.analog = is_psp
-        self.screen.mode = lr.load_chosen(OPTIONS).get(lr.SCREEN_KEY, lr.SCREEN_SIZES[0])
+        self.screen.mode = lr.load_chosen(OPTIONS).get(
+            lr.PSP_SCREEN_KEY if is_psp else lr.SCREEN_KEY, lr.SCREEN_SIZES[0])
         if sd:
             try:
                 self.stream = sd.RawOutputStream(samplerate=self.core.sample_rate,
