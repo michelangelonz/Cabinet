@@ -88,6 +88,7 @@ class Screen(wx.Panel):
         super().__init__(parent, style=wx.WANTS_CHARS)
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.image, self.aspect = None, 4 / 3
+        self.mode = "Original shape"
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, lambda e: self.Refresh())
 
@@ -105,9 +106,7 @@ class Screen(wx.Panel):
         if not self.image:
             return
         width, height = self.GetClientSize()
-        w, h = width, int(width / self.aspect)
-        if h > height:
-            w, h = int(height * self.aspect), height
+        w, h = lr.fit(width, height, self.aspect, self.mode)
         if w > 0 and h > 0:
             dc.DrawBitmap(wx.Bitmap(self.image.Scale(w, h)), (width - w) // 2, (height - h) // 2)
 
@@ -293,6 +292,7 @@ class Frame(wx.Frame):
             self.stop()
             self.SetStatusText(f"{name} would not load. Check the ROM set version.")
             return
+        self.screen.mode = lr.load_chosen(OPTIONS).get(lr.SCREEN_KEY, lr.SCREEN_SIZES[0])
         if sd:
             try:
                 self.stream = sd.RawOutputStream(samplerate=self.core.sample_rate,

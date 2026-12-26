@@ -178,10 +178,26 @@ class Core:
         return int(port == 0 and device & 0xFF == 1 and ident in self.pressed)
 
 
+SCREEN_KEY = "cabinet_screen"
+SCREEN_SIZES = ["Original shape", "A bit wider", "Stretch to fill"]
+
+
+def fit(width, height, aspect, mode):
+    """Size of the picture inside a width x height screen."""
+    if mode == "Stretch to fill":
+        return width, height
+    w, h = width, width / aspect
+    if h > height:
+        w, h = height * aspect, height
+    if mode == "A bit wider":  # stretch only the short side, by up to 20%
+        w, h = min(width, w * 1.2), min(height, h * 1.2)
+    return int(w), int(h)
+
+
 def read_options(core_path, system_dir, save_dir):
     """Ask the core which settings it offers, without loading a game."""
     core = Core(core_path, system_dir, save_dir)
-    options = core.options
+    options = {SCREEN_KEY: ("Screen size", SCREEN_SIZES), **core.options}
     core.close()
     return options
 

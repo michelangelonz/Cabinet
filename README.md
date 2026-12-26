@@ -62,3 +62,7 @@ Connect the TV before or during a game. If Android offers it as a second screen,
 the TV and the phone keeps the controls. A USB-C to HDMI adapter is the surest way, on a phone that
 supports video output. Casting depends on the phone and TV: some only mirror the whole screen.
 Expect some lag over wireless. Sound follows Android's normal output.
+
+## Screen size
+In Options, "Original shape" (the default) keeps the game's proportions, "A bit wider" stretches the
+narrow side by up to 20% to use more of the screen, and "Stretch to fill" uses all of it.

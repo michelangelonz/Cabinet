@@ -2,6 +2,8 @@
 from android.runnable import run_on_ui_thread
 from jnius import autoclass, cast
 
+import libretro
+
 activity = autoclass("org.kivy.android.PythonActivity").mActivity
 Presentation = autoclass("android.app.Presentation")
 FrameLayout = autoclass("android.widget.FrameLayout")
@@ -31,6 +33,7 @@ class TVScreen:
         self.window = self.image = None
         self.closed = self.failed = self.busy = False
         self.size = None
+        self.mode = "Original shape"
         self._open(display)
 
     @run_on_ui_thread
@@ -71,9 +74,7 @@ class TVScreen:
         try:
             if self.closed:
                 return
-            width, height = self.width, int(self.width / aspect)
-            if height > self.height:
-                width, height = int(self.height * aspect), self.height
+            width, height = libretro.fit(self.width, self.height, aspect, self.mode)
             if (width, height) != self.size:
                 self.size = (width, height)
                 self.image.setLayoutParams(Params(width, height, CENTER))

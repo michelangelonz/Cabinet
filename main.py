@@ -71,6 +71,7 @@ class GameView(Widget):
         super().__init__(**kw)
         self.texture, self.key = None, None
         self.rotation, self.aspect = 0, 4 / 3
+        self.mode = "Original shape"
         with self.canvas:
             Color(1, 1, 1)
             PushMatrix()
@@ -94,9 +95,7 @@ class GameView(Widget):
 
     def layout(self, *_):
         # aspect describes the picture as seen on screen, after rotation
-        w, h = self.width, self.width / self.aspect
-        if h > self.height:
-            w, h = self.height * self.aspect, self.height
+        w, h = libretro.fit(self.width, self.height, self.aspect, self.mode)
         if self.rotation % 2:
             w, h = h, w
         self.rect.size = (w, h)
@@ -332,6 +331,9 @@ class CabinetApp(App):
             self.stop_game()
             self.menu.status.text = f"{name} would not load. Check the ROM set version."
             return
+        self.screen_mode = chosen.get(libretro.SCREEN_KEY, libretro.SCREEN_SIZES[0])
+        self.game.view.mode = self.screen_mode
+        self.game.view.key = None
         self.audio = Audio(self.core.sample_rate)
         self.debt = 0.0
         self.sm.current = "play"
@@ -350,6 +352,7 @@ class CabinetApp(App):
         if self.core.frame:
             on_tv = self.tv and not self.tv.failed
             screen = self.tv if on_tv else self.game.view
+            screen.mode = self.screen_mode
             screen.show(self.core.frame, self.core.rotation, self.core.aspect)
             self.game.view.opacity = 0 if on_tv else 1
 

@@ -7,7 +7,8 @@ source.include_exts = py,json,png
 source.exclude_patterns = wx_main.py,make_icon.py,fake*
 version = 0.1
 icon.filename = %(source.dir)s/icon.png
-requirements = python3,kivy,pyjnius
+# 2.1.1 is pure Python; newer releases pull a wheel the Android build rejects
+requirements = python3,kivy,pyjnius,charset-normalizer==2.1.1
 orientation = landscape
 fullscreen = 1
 android.archs = arm64-v8a
