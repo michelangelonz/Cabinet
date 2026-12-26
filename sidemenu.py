@@ -3,6 +3,7 @@ from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
@@ -32,7 +33,7 @@ class Item(ButtonBehavior, Label):
 
 class SideMenu(Widget):
     """actions is a list of (label, function). The function for Search is None."""
-    def __init__(self, actions, on_search, **kw):
+    def __init__(self, actions, on_search, icon, **kw):
         super().__init__(**kw)
         self.actions, self.index, self.items = actions, 0, []
         with self.canvas:
@@ -41,10 +42,14 @@ class SideMenu(Widget):
             Color(*theme.rgba(theme.PANEL, 1))
             self.back = Rectangle()
         self.column = BoxLayout(orientation="vertical")
-        title = Label(text="Cabinet", font_size=dp(26), bold=True, halign="left",
-                      valign="middle", padding=(dp(16), 0), size_hint_y=None, height=dp(52))
+        head = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(10),
+                         padding=(dp(12), dp(6)))
+        head.add_widget(Image(source=icon, size_hint_x=None, width=dp(40)))
+        title = Label(text="Cabinet", font_size=dp(24), bold=True, halign="left",
+                      valign="middle")
         title.bind(size=lambda w, size: setattr(w, "text_size", size))
-        self.column.add_widget(title)
+        head.add_widget(title)
+        self.column.add_widget(head)
         self.search = TextInput(hint_text="Type a game name", multiline=False,
                                 size_hint_y=None, height=0, opacity=0, disabled=True)
         self.search.bind(text=lambda *_: on_search(),

@@ -15,6 +15,7 @@ class Shelf(Widget):
     def __init__(self, on_play, **kw):
         super().__init__(**kw)
         self.on_play = on_play
+        self.header = dp(64)  # kept clear for the icon and title
         self.games, self.index, self.cards = [], 0, []
         self.textures, self.start = {}, None
         self.folders = []
@@ -69,9 +70,10 @@ class Shelf(Widget):
                 Color(0.22, 0.22, 0.25, 1)
                 Rectangle(texture=crop, pos=self.pos, size=self.size)
             title_h = max(dp(56), self.height * 0.2)
-            tall = (self.height - title_h) * 0.94
+            room = self.height - title_h - self.header
+            tall = room * 0.94
             big = min(tall, self.width * 0.42 / 0.75)
-            middle = self.y + title_h + (self.height - title_h) / 2
+            middle = self.y + title_h + room / 2
             reach = min(2, (len(self.games) - 1) // 2)
             sides = [o for d in range(reach, 0, -1) for o in (-d, d)]
             if len(self.games) == 2:

@@ -4,6 +4,9 @@ import wx
 import covers
 import theme
 
+HEADER = 64  # kept clear for the icon and title
+MENU_WORD = wx.Rect(170, 8, 80, 48)
+
 BACK = wx.Colour(*theme.BACKGROUND)
 
 
@@ -16,6 +19,7 @@ class Shelf(wx.Panel):
         self.folders, self.images = [], {}
         self.actions, self.open, self.choice, self.rows = [], False, 0, []
         self.note = ""
+        self.icon = None
         self.Bind(wx.EVT_MOTION, self.on_motion)
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, lambda e: self.Refresh())
@@ -61,13 +65,19 @@ class Shelf(wx.Panel):
         gc.SetFont(wx.Font(info.Bold() if bold else info), wx.Colour(*colour))
         gc.DrawText(value, x, cy - gc.GetTextExtent(value)[1] / 2)
 
+    def brand(self, gc):
+        if self.icon:
+            gc.DrawBitmap(gc.CreateBitmapFromImage(self.icon), 12, 12, 40, 40)
+        self.line(gc, "Cabinet", 26, 62, 32, bold=True)
+
     def draw_chrome(self, gc, width, height):
         """The Menu word and messages, then the menu itself when it is open."""
-        self.line(gc, "Menu", 22, 16, 26)
+        self.brand(gc)
+        self.line(gc, "Menu", 20, MENU_WORD.x + 8, 32)
         if self.note:
             gc.SetFont(wx.Font(wx.FontInfo(wx.Size(0, 15))), wx.Colour(*theme.MUTED))
             tw = gc.GetTextExtent(self.note)[0]
-            gc.DrawText(self.note, max(100, width - tw - 16), 17)
+            gc.DrawText(self.note, max(MENU_WORD.right + 16, width - tw - 16), 24)
         self.rows = []
         if not self.open:
             return
@@ -76,7 +86,7 @@ class Shelf(wx.Panel):
         gc.DrawRectangle(0, 0, width, height)
         gc.SetBrush(wx.Brush(wx.Colour(*theme.PANEL, 248)))
         gc.DrawRectangle(0, 0, side, height)
-        self.line(gc, "Cabinet", 30, 16, 36, bold=True)
+        self.brand(gc)
         row = min(46, (height - 80) / len(self.actions))
         for n, (label, _) in enumerate(self.actions):
             y = 72 + n * row
@@ -141,8 +151,8 @@ class Shelf(wx.Panel):
             gc.SetBrush(wx.Brush(wx.Colour(0, 0, 0, 200)))
             gc.DrawRectangle(0, 0, width, height)
         title_h = max(64, height * 0.2)
-        big = min((height - title_h) * 0.94, width * 0.42 / 0.75)
-        middle = (height - title_h) / 2
+        big = min((height - title_h - HEADER) * 0.94, width * 0.42 / 0.75)
+        middle = HEADER + (height - title_h - HEADER) / 2
         reach = min(2, (len(self.games) - 1) // 2)
         sides = [o for d in range(reach, 0, -1) for o in (-d, d)]
         if len(self.games) == 2:
@@ -184,7 +194,7 @@ class Shelf(wx.Panel):
                 self.choice = row
                 self.choose()
             return
-        if point.x < 100 and point.y < 52:
+        if MENU_WORD.Contains(point):
             self.show_menu()
             return
         for rect, offset in reversed(self.cards):

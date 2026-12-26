@@ -12,6 +12,7 @@ from kivy.uix.button import Button
 from kivy.uix.filechooser import FileChooserListView
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
+from kivy.uix.image import Image
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
@@ -121,16 +122,22 @@ class MenuScreen(Screen):
             ("ROM folder", app.choose_folder),
             ("Scan", self.refresh),
             ("Exit", app.stop),
-        ], self.refresh)
+        ], self.refresh, app.icon)
         self.search = self.side.search
-        opener = Item(text="Menu", font_size=dp(20), size_hint=(None, None),
-                      size=(dp(100), dp(48)), pos_hint={"x": 0, "top": 1})
+        header = BoxLayout(size_hint=(None, None), size=(dp(290), dp(48)),
+                           spacing=dp(10), padding=(dp(12), dp(4)),
+                           pos_hint={"x": 0, "top": 0.99})
+        header.add_widget(Image(source=app.icon, size_hint_x=None, width=dp(40)))
+        header.add_widget(Label(text="Cabinet", font_size=dp(24), bold=True,
+                                size_hint_x=None, width=dp(104)))
+        opener = Item(text="Menu", font_size=dp(19))
         opener.bind(on_release=lambda _: self.open_menu())
-        self.status = Label(size_hint=(0.75, None), height=dp(48), halign="right",
+        header.add_widget(opener)
+        self.status = Label(size_hint=(0.5, None), height=dp(48), halign="right",
                             valign="middle", color=theme.rgba(theme.MUTED),
                             pos_hint={"right": 0.98, "top": 1})
         self.status.bind(size=lambda w, s: setattr(w, "text_size", s))
-        for w in (self.shelf, opener, self.status):
+        for w in (self.shelf, header, self.status):
             self.root_layout.add_widget(w)
         self.add_widget(self.root_layout)
 

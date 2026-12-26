@@ -128,6 +128,9 @@ class Frame(wx.Frame):
         self.query = ""
         self.menu = wx.Panel(self)
         self.list = Shelf(self.menu, self.play)
+        logo = os.path.join(BASE, "icon.png")
+        if os.path.exists(logo):
+            self.list.icon = wx.Image(logo).Scale(80, 80, wx.IMAGE_QUALITY_HIGH)
         self.list.actions = [
             ("Back", lambda: None),
             ("Search", self.search),
