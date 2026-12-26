@@ -290,13 +290,14 @@ class Frame(wx.Frame):
             self.core = lr.Core(CORE, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
                                 lr.load_chosen(OPTIONS))
             ok = self.core.load(os.path.join(self.rom_dir, name + ".zip"))
-        except OSError as e:
+        except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop()
-            self.SetStatusText(f"Could not load the MAME core: {e}")
+            self.fail(f"{name} did not start.\n\n{type(e).__name__}: {e}")
             return
         if not ok:
             self.stop()
-            self.SetStatusText(f"{name} would not load. Check the ROM set version.")
+            self.fail(f"{name} would not load.\n\nThe ROM zip must be from the "
+                      "MAME 2003-Plus (0.78) set.")
             return
         self.screen.mode = lr.load_chosen(OPTIONS).get(lr.SCREEN_KEY, lr.SCREEN_SIZES[0])
         if sd:
@@ -312,6 +313,11 @@ class Frame(wx.Frame):
         self.screen.SetFocus()
         self.keys.clear()
         self.next_frame = time.perf_counter()
+
+    def fail(self, message):
+        self.SetStatusText(" ".join(message.split()))
+        wx.MessageBox(message, "Cabinet", wx.OK | wx.ICON_WARNING, self)
+        self.list.SetFocus()
 
     def stop(self):
         if self.stream:

@@ -14,6 +14,7 @@ from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import Screen, ScreenManager
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -328,15 +329,24 @@ class CabinetApp(App):
 
     def play(self, name):
         try:
-            chosen = libretro.load_chosen(os.path.join(self.base, "options.json"))
-            self.core = libretro.Core(core_path(), *self.core_dirs(), chosen)
-            ok = self.core.load(os.path.join(self.rom_dir, name + ".zip"))
-        except OSError as e:
-            self.menu.status.text = f"Could not load the MAME core: {e}"
-            return
-        if not ok:
+            self.start_game(name)
+        except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop_game()
-            self.menu.status.text = f"{name} would not load. Check the ROM set version."
+            self.fail(f"{name} did not start.\n\n{type(e).__name__}: {e}")
+
+    def fail(self, message):
+        self.menu.status.text = " ".join(message.split())
+        label = Label(text=message, halign="center", valign="middle")
+        label.bind(size=lambda widget, size: setattr(widget, "text_size", size))
+        Popup(title="Cabinet", content=label, size_hint=(0.8, 0.6)).open()
+
+    def start_game(self, name):
+        chosen = libretro.load_chosen(os.path.join(self.base, "options.json"))
+        self.core = libretro.Core(core_path(), *self.core_dirs(), chosen)
+        if not self.core.load(os.path.join(self.rom_dir, name + ".zip")):
+            self.stop_game()
+            self.fail(f"{name} would not load.\n\nThe ROM zip must be from the "
+                      "MAME 2003-Plus (0.78) set.")
             return
         self.screen_mode = chosen.get(libretro.SCREEN_KEY, libretro.SCREEN_SIZES[0])
         self.game.view.mode = self.screen_mode

@@ -8,6 +8,7 @@ source.exclude_patterns = wx_main.py,make_icon.py,fake*
 version = 0.1
 icon.filename = %(source.dir)s/icon.png
 requirements = python3,kivy,pyjnius
+android.api = 35
 orientation = landscape
 fullscreen = 1
 android.archs = arm64-v8a

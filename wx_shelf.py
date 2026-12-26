@@ -16,7 +16,6 @@ class Shelf(wx.Panel):
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, lambda e: self.Refresh())
         self.Bind(wx.EVT_LEFT_DOWN, self.on_click)
-        self.Bind(wx.EVT_LEFT_DCLICK, self.on_click)
         self.Bind(wx.EVT_MOUSEWHEEL, lambda e: self.move(-1 if e.GetWheelRotation() > 0 else 1))
 
     def set_games(self, games, folders):
@@ -119,6 +118,6 @@ class Shelf(wx.Panel):
             if rect.Contains(event.GetPosition()):
                 if offset:
                     self.move(offset)
-                elif event.LeftDClick():
+                else:  # one click on the middle cover, as on Android
                     self.on_play()
                 break
