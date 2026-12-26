@@ -13,6 +13,7 @@ import pygame
 import wx
 
 import art
+import artfetch
 import games
 import libretro as lr
 import psp
@@ -141,6 +142,7 @@ class Frame(wx.Frame):
             self.SetIcon(wx.Icon(icon, wx.BITMAP_TYPE_ICO))
 
         self.query = ""
+        self.fetcher = artfetch.Fetcher(BASE, self.art_found, self.art_report)
         self.menu = wx.Panel(self)
         self.list = Shelf(self.menu, self.play)
         logo = os.path.join(BASE, "icon.png")
@@ -154,6 +156,7 @@ class Frame(wx.Frame):
             ("PPSSPP settings", self.show_psp_options),
             ("ROM folder", self.choose_folder),
             ("Artwork folder", self.choose_art_folder),
+            ("Get artwork", self.fetch_art),
             ("Scan", self.refresh),
             ("Exit", self.Close),
         ]
@@ -214,13 +217,28 @@ class Frame(wx.Frame):
         except OSError:
             self.games = []
         self.games = [g for g in self.games if query in g[0].lower()]
-        self.list.set_games(self.games, art.cover_folders(self.art_dir, self.rom_dir, BASE))
+        folders = art.cover_folders(self.art_dir, self.rom_dir, BASE)
+        self.list.set_games(self.games, folders)
+        if not query:  # look for missing pictures in the background
+            self.fetcher.want(self.games, folders)
         if self.games:
             self.SetStatusText(f"{len(self.games)} games")
         elif query:
             self.SetStatusText(f'No game matches "{self.query}"')
         else:
             self.SetStatusText(f"No games yet. Copy games to {self.rom_dir}")
+
+    def art_found(self, game):
+        wx.CallAfter(self.list.forget, game)
+
+    def art_report(self, message):
+        wx.CallAfter(self.SetStatusText, message or f"{len(self.games)} games")
+
+    def fetch_art(self):
+        """Look again for every game still without a picture."""
+        self.fetcher.stop()
+        self.refresh()
+        self.list.SetFocus()
 
     def choose_folder(self):
         with wx.DirDialog(self, "ROM folder", self.rom_dir) as dialog:

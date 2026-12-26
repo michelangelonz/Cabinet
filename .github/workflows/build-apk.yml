@@ -111,3 +111,11 @@ jobs:
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/linux/x86_64/latest/mame_libretro.so.zip
           unzip -q core.zip -d "$RUNNER_TEMP"
           MAME_CORE_FILE="$RUNNER_TEMP/mame_libretro.so" timeout 300 python3 check_latest_mame.py
+
+  artwork-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look up known games in the LaunchBox download
+        run: timeout 600 python3 check_artwork.py

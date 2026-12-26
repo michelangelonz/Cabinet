@@ -55,6 +55,11 @@ MAME settings has **MAME engine**: *MAME 2003-Plus* (the default; ROMs from its 
 needs Latest MAME, plus each game's ROM zip and its MAME artwork zip in the artwork folder.
 Each engine has its own settings.
 
+## Artwork
+Cabinet fetches missing covers from the LaunchBox Games Database in the background. The first
+time, it downloads LaunchBox's game list (about 110 MB; use Wi-Fi). Your own pictures in the
+artwork folder are used first. **Get artwork** in the menu tries again.
+
 ## Options
 The side menu has **MAME settings** and **PPSSPP settings**: screen size, then the engine's own
 options, each kept separately. Changes apply the next time a game starts. A few are left out because

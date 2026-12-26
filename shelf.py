@@ -1,6 +1,7 @@
 """Big-screen game picker for Kivy: a row of covers with the chosen one in the middle."""
 import os
 
+from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Rectangle
@@ -8,6 +9,7 @@ from kivy.metrics import dp
 from kivy.uix.widget import Widget
 
 import covers
+import slide
 import theme
 
 
@@ -19,6 +21,7 @@ class Shelf(Widget):
         self.games, self.index, self.cards = [], 0, []
         self.textures, self.start = {}, None
         self.folders = []
+        self.shift, self.ticking = 0.0, None  # how far the cards still have to slide
         self.bind(pos=self.draw, size=self.draw)
 
     def set_games(self, games, folders):
@@ -32,7 +35,22 @@ class Shelf(Widget):
     def move(self, step):
         if self.games:
             self.index = (self.index + step) % len(self.games)
+            self.shift = slide.start(self.shift, step)
+            if not self.ticking:
+                self.ticking = Clock.schedule_interval(self.animate, 1 / 60)
             self.draw()
+
+    def animate(self, dt):
+        self.shift = slide.ease(self.shift, dt)
+        self.draw()
+        if not self.shift:
+            self.ticking = None
+            return False
+
+    def forget(self, name):
+        """A new picture has arrived for this game."""
+        self.textures.pop(name, None)
+        self.draw()
 
     def play(self):
         if self.games:
@@ -74,20 +92,15 @@ class Shelf(Widget):
             tall = room * 0.94
             big = min(tall, self.width * 0.42 / 0.75)
             middle = self.y + title_h + room / 2
-            reach = min(2, (len(self.games) - 1) // 2)
-            sides = [o for d in range(reach, 0, -1) for o in (-d, d)]
-            if len(self.games) == 2:
-                sides = [1]
-            for offset in sides + [0]:  # the middle card is drawn last, on top
+            for offset, place in slide.places(len(self.games), self.shift):
                 i = (self.index + offset) % len(self.games)
-                scale = (1.0, 0.68, 0.48)[abs(offset)]
+                scale, step, shade = slide.look(place)
                 h = big * scale
                 w = h * 0.75
-                step = (0, 0.29, 0.43)[abs(offset)] * self.width
-                x = self.center_x + (step if offset > 0 else -step) - w / 2
+                step *= self.width
+                x = self.center_x + (step if place > 0 else -step) - w / 2
                 y = middle - h / 2
                 self.cards.append((x, y, w, h, offset))
-                shade = (1.0, 0.6, 0.4)[abs(offset)]
                 if offset == 0:
                     Color(*theme.rgba(theme.ACCENT))
                     Rectangle(pos=(x - dp(3), y - dp(3)), size=(w + dp(6), h + dp(6)))

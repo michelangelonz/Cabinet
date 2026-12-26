@@ -6,6 +6,7 @@ import shutil
 def cover_folders(chosen, rom_dir, base):
     """Where to look for <game>.png, first match wins."""
     usual = [os.path.join(rom_dir, "art"), os.path.join(base, "art")]
+    usual.append(os.path.join(base, "covers"))  # fetched by artfetch, so tried last
     return [chosen] + usual if chosen else usual
 
 

@@ -3,7 +3,7 @@ import json
 import os
 
 from kivy.app import App
-from kivy.clock import Clock
+from kivy.clock import Clock, mainthread
 from kivy.core.window import Window
 from kivy.graphics import Color, PopMatrix, PushMatrix, Rectangle, Rotate
 from kivy.graphics.texture import Texture
@@ -24,6 +24,7 @@ from kivy.uix.behaviors import ButtonBehavior
 from kivy.utils import platform
 
 import art
+import artfetch
 import games
 import libretro
 import psp
@@ -134,6 +135,7 @@ class MenuScreen(Screen):
             ("PPSSPP settings", app.show_psp_options),
             ("ROM folder", app.choose_folder),
             ("Artwork folder", app.choose_art_folder),
+            ("Get artwork", app.fetch_art),
             ("Scan", self.refresh),
             ("Exit", app.stop),
         ], self.refresh, app.icon)
@@ -181,7 +183,10 @@ class MenuScreen(Screen):
             self.status.text = f"No game matches \"{query}\""
         else:
             self.status.text = f"No games yet. Copy games to {roms}"
-        self.shelf.set_games(found, art.cover_folders(self.app.art_dir, roms, self.app.base))
+        folders = art.cover_folders(self.app.art_dir, roms, self.app.base)
+        self.shelf.set_games(found, folders)
+        if not query:  # look for missing pictures in the background
+            self.app.fetcher.want(found, folders)
 
 
 class FolderScreen(Screen):
@@ -325,6 +330,7 @@ class CabinetApp(App):
 
     def build(self):
         self.base = base_dir()
+        self.fetcher = artfetch.Fetcher(self.base, self.art_found, self.art_report)
         self.settings = os.path.join(self.base, "settings.json")
         settings = libretro.load_chosen(self.settings)
         self.rom_dir = settings.get("rom_dir", os.path.join(self.base, "roms"))
@@ -348,6 +354,19 @@ class CabinetApp(App):
 
     def choose_folder(self):
         self.browse(self.rom_dir, self.set_rom_dir, "ROM FOLDER")
+
+    @mainthread
+    def art_found(self, game):
+        self.menu.shelf.forget(game)
+
+    @mainthread
+    def art_report(self, message):
+        self.menu.status.text = message or f"{len(self.menu.shelf.games)} games"
+
+    def fetch_art(self):
+        """Look again for every game still without a picture."""
+        self.fetcher.stop()
+        self.menu.refresh()
 
     def choose_art_folder(self):
         self.browse(self.art_dir or self.rom_dir, self.set_art_dir, "ARTWORK FOLDER")

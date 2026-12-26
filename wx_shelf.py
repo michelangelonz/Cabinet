@@ -2,6 +2,7 @@
 import wx
 
 import covers
+import slide
 import theme
 
 HEADER = 64  # kept clear for the icon and title
@@ -19,6 +20,9 @@ class Shelf(wx.Panel):
         self.folders, self.images = [], {}
         self.actions, self.open, self.choice, self.rows = [], False, 0, []
         self.note = ""
+        self.shift = 0.0
+        self.timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.animate, self.timer)
         self.icon = None
         self.Bind(wx.EVT_MOTION, self.on_motion)
         self.Bind(wx.EVT_PAINT, self.on_paint)
@@ -36,7 +40,21 @@ class Shelf(wx.Panel):
     def move(self, step):
         if self.games:
             self.index = (self.index + step) % len(self.games)
+            self.shift = slide.start(self.shift, step)
+            if not self.timer.IsRunning():
+                self.timer.Start(16)
             self.Refresh()
+
+    def animate(self, _event):
+        self.shift = slide.ease(self.shift, 0.016)
+        if not self.shift:
+            self.timer.Stop()
+        self.Refresh()
+
+    def forget(self, name):
+        """A new picture has arrived for this game."""
+        self.images.pop(name, None)
+        self.Refresh()
 
     # ---- side menu -------------------------------------------------
     def show_menu(self, on=True):
@@ -152,19 +170,15 @@ class Shelf(wx.Panel):
         title_h = max(64, height * 0.2)
         big = min((height - title_h - HEADER) * 0.94, width * 0.42 / 0.75)
         middle = HEADER + (height - title_h - HEADER) / 2
-        reach = min(2, (len(self.games) - 1) // 2)
-        sides = [o for d in range(reach, 0, -1) for o in (-d, d)]
-        if len(self.games) == 2:
-            sides = [1]
-        for offset in sides + [0]:
+        for offset, place in slide.places(len(self.games), self.shift):
             game_title, game = self.games[(self.index + offset) % len(self.games)]
-            h = big * (1.0, 0.68, 0.48)[abs(offset)]
+            scale, step, shade = slide.look(place)
+            h = big * scale
             w = h * 0.75
-            step = (0, 0.29, 0.43)[abs(offset)] * width
-            x = width / 2 + (step if offset > 0 else -step) - w / 2
+            step *= width
+            x = width / 2 + (step if place > 0 else -step) - w / 2
             y = middle - h / 2
             self.cards.append((wx.Rect(int(x), int(y), int(w), int(h)), offset))
-            shade = (1.0, 0.6, 0.4)[abs(offset)]
             if offset == 0:
                 gc.SetBrush(wx.Brush(wx.Colour(*theme.ACCENT)))
                 gc.DrawRectangle(x - 4, y - 4, w + 8, h + 8)
@@ -173,7 +187,7 @@ class Shelf(wx.Panel):
             art = self.image(game)
             if art:
                 self.picture(gc, art, x, y, w, h)
-                if offset:
+                if shade < 1:
                     gc.SetBrush(wx.Brush(wx.Colour(0, 0, 0, int(255 * (1 - shade)))))
                     gc.DrawRectangle(x, y, w, h)
             else:
