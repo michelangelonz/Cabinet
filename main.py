@@ -20,6 +20,7 @@ from kivy.uix.screenmanager import Screen, ScreenManager
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.utils import platform
 
 import libretro
@@ -109,6 +110,10 @@ class GameView(Widget):
         self.rot.angle = self.rotation * 90
 
 
+class Header(ButtonBehavior, BoxLayout):
+    """The icon, title and Menu word; tapping any of them opens the menu."""
+
+
 class MenuScreen(Screen):
     def __init__(self, app, **kw):
         super().__init__(**kw)
@@ -125,7 +130,7 @@ class MenuScreen(Screen):
             ("Exit", app.stop),
         ], self.refresh, app.icon)
         self.search = self.side.search
-        header = BoxLayout(size_hint=(None, None), size=(dp(290), dp(48)),
+        header = Header(size_hint=(None, None), size=(dp(290), dp(48)),
                            spacing=dp(10), padding=(dp(12), dp(4)),
                            pos_hint={"x": 0, "top": 0.99})
         header.add_widget(Image(source=app.icon, size_hint_x=None, width=dp(40)))
@@ -134,6 +139,7 @@ class MenuScreen(Screen):
         opener = Item(text="Menu", font_size=dp(19))
         opener.bind(on_release=lambda _: self.open_menu())
         header.add_widget(opener)
+        header.bind(on_release=lambda _: self.open_menu())  # icon or title
         self.status = Label(size_hint=(0.5, None), height=dp(48), halign="right",
                             valign="middle", color=theme.rgba(theme.MUTED),
                             pos_hint={"right": 0.98, "top": 1})

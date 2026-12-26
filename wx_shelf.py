@@ -6,6 +6,7 @@ import theme
 
 HEADER = 64  # kept clear for the icon and title
 MENU_WORD = wx.Rect(170, 8, 80, 48)
+BRAND = wx.Rect(8, 8, 162, 48)  # the icon and title open the menu too
 
 BACK = wx.Colour(*theme.BACKGROUND)
 
@@ -194,7 +195,7 @@ class Shelf(wx.Panel):
                 self.choice = row
                 self.choose()
             return
-        if MENU_WORD.Contains(point):
+        if MENU_WORD.Contains(point) or BRAND.Contains(point):
             self.show_menu()
             return
         for rect, offset in reversed(self.cards):

@@ -54,7 +54,7 @@ Both versions have their own options screen (MAME settings in the side menu). It
 Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu (DIP switches and so on).
 
 ## Picking a game
-A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, ROM folder, Scan, Exit) opens from the word Menu, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
+A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, ROM folder, Scan, Exit) opens from the icon, the title or the word Menu, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
 
 ## Controls on Android
 On screen: stick and d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), and Coin, Start and End in the top left.
