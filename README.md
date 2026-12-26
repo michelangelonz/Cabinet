@@ -61,6 +61,15 @@ On screen: stick and d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), and Coin, S
 
 A Bluetooth Xbox controller works once it is paired in Android's Bluetooth settings: View is Coin, Menu is Start, View and Menu together end the game. The on-screen controls hide while you use it; tap the picture to get them back.
 
+## PSP games
+Cabinet picks the engine from the file type: `.zip` runs in MAME, while `.iso`, `.cso`, `.chd` and
+`.pbp` open in PPSSPP, which you install separately. Keep them in the ROM folder or a `psp` folder
+inside it. PSP games use PPSSPP's own controls, and casting from Cabinet does not apply to them.
+
+- Android: install PPSSPP, then in PPSSPP browse to your Cabinet ROM folder and grant it access
+  once. The folder must be on phone storage or an SD card, not Cabinet's own `Android/data` folder.
+- Windows: a normal PPSSPP install is found automatically; otherwise Cabinet asks where it is.
+
 ## Cover art
 Put `<game>.png` or `.jpg` (same name as the zip) in an `art` folder inside your ROM folder.
 

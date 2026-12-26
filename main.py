@@ -23,7 +23,9 @@ from kivy.uix.widget import Widget
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.utils import platform
 
+import games
 import libretro
+import ppsspp
 import theme
 from gamepad import Gamepad
 from shelf import Shelf
@@ -160,22 +162,20 @@ class MenuScreen(Screen):
             titles = {}
         error = None
         try:
-            files = os.listdir(roms)
+            found = games.scan(roms, titles)
         except OSError as e:
-            files, error = [], e.strerror
-        games = sorted((titles.get(f[:-4], f[:-4]), f[:-4])
-                       for f in files if f.lower().endswith(".zip"))
+            found, error = [], e.strerror
         query = self.search.text.lower()
-        games = [g for g in games if query in g[0].lower()]
+        found = [g for g in found if query in g[0].lower()]
         if error:
             self.status.text = f"Cannot read {roms}: {error}"
-        elif games:
-            self.status.text = f"{len(games)} games"
+        elif found:
+            self.status.text = f"{len(found)} games"
         elif query:
             self.status.text = f"No game matches \"{query}\""
         else:
-            self.status.text = f"No games yet. Copy ROM zips to {roms}"
-        self.shelf.set_games(games, [os.path.join(roms, "art"), os.path.join(self.app.base, "art")])
+            self.status.text = f"No games yet. Copy games to {roms}"
+        self.shelf.set_games(found, [os.path.join(roms, "art"), os.path.join(self.app.base, "art")])
 
 
 class FolderScreen(Screen):
@@ -350,10 +350,23 @@ class CabinetApp(App):
 
     def play(self, name):
         try:
+            if games.is_psp(name):
+                self.start_psp(name)
+                return
             self.start_game(name)
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop_game()
             self.fail(f"{name} did not start.\n\n{type(e).__name__}: {e}")
+
+    def start_psp(self, name):
+        path = os.path.join(self.rom_dir, name)
+        if platform == "android":
+            ppsspp.start_android(path)
+            return
+        program = ppsspp.find_windows(self.base)
+        if not program:
+            raise RuntimeError("PPSSPP was not found. Install it, then try again.")
+        ppsspp.start_desktop(program, path)
 
     def fail(self, message):
         self.menu.status.text = " ".join(message.split())
@@ -364,7 +377,7 @@ class CabinetApp(App):
     def start_game(self, name):
         chosen = libretro.load_chosen(os.path.join(self.base, "options.json"))
         self.core = libretro.Core(core_path(), *self.core_dirs(), chosen)
-        if not self.core.load(os.path.join(self.rom_dir, name + ".zip")):
+        if not self.core.load(os.path.join(self.rom_dir, name)):
             self.stop_game()
             self.fail(f"{name} would not load.\n\nThe ROM zip must be from the "
                       "MAME 2003-Plus (0.78) set.")

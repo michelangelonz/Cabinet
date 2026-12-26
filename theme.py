@@ -7,7 +7,8 @@ TEXT = (242, 242, 242)
 MUTED = (154, 154, 162)
 
 ABOUT = ("Cabinet\n\nAn arcade front end around the MAME 2003-Plus engine.\n"
-         "Games need ROM zips from the 0.78 set.")
+         "Arcade games need ROM zips from the 0.78 set.\n"
+         "PSP games open in the PPSSPP app.")
 
 
 def rgba(colour, alpha=1):

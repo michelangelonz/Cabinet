@@ -12,7 +12,9 @@ import numpy as np
 import pygame
 import wx
 
+import games
 import libretro as lr
+import ppsspp
 import theme
 from wx_shelf import Shelf
 
@@ -118,7 +120,7 @@ class Frame(wx.Frame):
         super().__init__(None, title="Cabinet", size=(900, 700))
         for d in ("roms", "system", "saves"):
             os.makedirs(os.path.join(BASE, d), exist_ok=True)
-        self.core = self.stream = None
+        self.core = self.stream = self.psp = None
         self.keys, self.last_pad, self.games = set(), set(), []
         self.rom_dir = lr.load_chosen(SETTINGS).get("rom_dir", os.path.join(BASE, "roms"))
         icon = os.path.join(BASE, "icon.ico")
@@ -190,11 +192,9 @@ class Frame(wx.Frame):
             titles = {}
         query = self.query.lower()
         try:
-            files = os.listdir(self.rom_dir)
+            self.games = games.scan(self.rom_dir, titles)
         except OSError:
-            files = []
-        self.games = sorted((titles.get(f[:-4], f[:-4]), f[:-4])
-                            for f in files if f.lower().endswith(".zip"))
+            self.games = []
         self.games = [g for g in self.games if query in g[0].lower()]
         self.list.set_games(self.games, [os.path.join(self.rom_dir, "art"),
                                          os.path.join(BASE, "art")])
@@ -203,15 +203,20 @@ class Frame(wx.Frame):
         elif query:
             self.SetStatusText(f'No game matches "{self.query}"')
         else:
-            self.SetStatusText(f"No games yet. Copy ROM zips to {self.rom_dir}")
+            self.SetStatusText(f"No games yet. Copy games to {self.rom_dir}")
 
     def choose_folder(self):
         with wx.DirDialog(self, "ROM folder", self.rom_dir) as dialog:
             if dialog.ShowModal() == wx.ID_OK:
                 self.rom_dir = dialog.GetPath()
-                lr.save_chosen(SETTINGS, {"rom_dir": self.rom_dir})
+                self.remember("rom_dir", self.rom_dir)
                 self.refresh()
         self.list.SetFocus()
+
+    def remember(self, key, value):
+        settings = lr.load_chosen(SETTINGS)
+        settings[key] = value
+        lr.save_chosen(SETTINGS, settings)
 
     def SetStatusText(self, text):
         self.list.note = text
@@ -311,10 +316,13 @@ class Frame(wx.Frame):
         if self.core or i < 0 or not self.menu.IsShown():
             return
         name = self.games[i][1]
+        if games.is_psp(name):
+            self.play_psp(name)
+            return
         try:
             self.core = lr.Core(CORE, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
                                 lr.load_chosen(OPTIONS))
-            ok = self.core.load(os.path.join(self.rom_dir, name + ".zip"))
+            ok = self.core.load(os.path.join(self.rom_dir, name))
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop()
             self.fail(f"{name} did not start.\n\n{type(e).__name__}: {e}")
@@ -338,6 +346,24 @@ class Frame(wx.Frame):
         self.screen.SetFocus()
         self.keys.clear()
         self.next_frame = time.perf_counter()
+
+    def play_psp(self, name):
+        if self.psp and self.psp.poll() is None:
+            return  # one PSP game at a time
+        program = ppsspp.find_windows(BASE, lr.load_chosen(SETTINGS).get("ppsspp", ""))
+        if not program:
+            with wx.FileDialog(self, "Where is PPSSPP? Choose PPSSPPWindows64.exe",
+                               wildcard="Programs (*.exe)|*.exe|All files|*",
+                               style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
+                if dialog.ShowModal() != wx.ID_OK:
+                    self.list.SetFocus()
+                    return
+                program = dialog.GetPath()
+            self.remember("ppsspp", program)
+        try:
+            self.psp = ppsspp.start_desktop(program, os.path.join(self.rom_dir, name))
+        except OSError as e:
+            self.fail(f"PPSSPP did not start.\n\n{e}")
 
     def fail(self, message):
         self.SetStatusText(" ".join(message.split()))
@@ -373,6 +399,8 @@ class Frame(wx.Frame):
         pad = self.pad.read()
         new, self.last_pad = pad - self.last_pad, pad
         if not self.core:
+            if self.psp and self.psp.poll() is None:
+                return  # the pad belongs to PPSSPP while it runs
             if not self.IsActive():
                 return
             if self.opts.IsShown():
