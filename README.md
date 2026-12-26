@@ -25,7 +25,7 @@ Run the app once, then copy ROM zips to
 ROMs must suit MAME 2003-Plus (based on the 0.78 set). Use only ROMs you have the right to use.
 
 Optional, in the same `files` folder:
-- `art/<romname>.png` for tile artwork
+- `art/<romname>.png` for cover artwork
 - `titles.json`, for example `{"pacman": "Pac-Man"}`, for friendly names
 
 ## Desktop
@@ -52,6 +52,12 @@ The core has its own licence, which does not allow commercial use.
 ## Options
 Both versions have their own options screen (the Options button, or Y on an Xbox pad). It lists the settings the core offers. Changes apply the next time a game starts.
 Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu (DIP switches and so on).
+
+## Picking a game
+A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. On Windows, L and R bumpers jump ten.
+
+## Cover art
+Put `<game>.png` or `.jpg` (same name as the zip) in an `art` folder inside your ROM folder.
 
 ## ROM folder
 Tap a folder to pick it (double-tap opens it), then press USE THIS FOLDER. It is scanned straight away; SCAN looks again after you add games.

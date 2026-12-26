@@ -13,6 +13,7 @@ import pygame
 import wx
 
 import libretro as lr
+from wx_shelf import Shelf
 
 try:
     import sounddevice as sd
@@ -126,8 +127,7 @@ class Frame(wx.Frame):
         self.menu = wx.Panel(self)
         self.search = wx.TextCtrl(self.menu, style=wx.TE_PROCESS_ENTER)
         self.search.SetHint("Search games")
-        self.list = wx.ListBox(self.menu)
-        self.list.SetFont(wx.Font(wx.FontInfo(18)))
+        self.list = Shelf(self.menu, self.play)
         box = wx.BoxSizer(wx.VERTICAL)
         options = wx.Button(self.menu, label="Options...")
         options.Bind(wx.EVT_BUTTON, lambda e: self.show_options())
@@ -171,7 +171,6 @@ class Frame(wx.Frame):
 
         self.search.Bind(wx.EVT_TEXT, lambda e: self.refresh())
         self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.play())
-        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.play())
         self.list.Bind(wx.EVT_CHAR_HOOK, self.on_list_key)
         self.screen.Bind(wx.EVT_KEY_DOWN, self.on_key_down)
         self.screen.Bind(wx.EVT_KEY_UP, self.on_key_up)
@@ -182,6 +181,7 @@ class Frame(wx.Frame):
         self.timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self.tick, self.timer)
         self.refresh()
+        self.Maximize()
         self.list.SetFocus()
         self.timer.Start(8)
 
@@ -200,9 +200,8 @@ class Frame(wx.Frame):
         self.games = sorted((titles.get(f[:-4], f[:-4]), f[:-4])
                             for f in files if f.lower().endswith(".zip"))
         self.games = [g for g in self.games if query in g[0].lower()]
-        self.list.Set([title for title, _ in self.games])
-        if self.games:
-            self.list.SetSelection(0)
+        self.list.set_games(self.games, [os.path.join(self.rom_dir, "art"),
+                                         os.path.join(BASE, "art")])
         self.SetStatusText(f"{len(self.games)} games in {self.rom_dir}. Enter or A to play."
                            if self.games else f"No games in {self.rom_dir}")
 
@@ -214,14 +213,18 @@ class Frame(wx.Frame):
                 self.refresh()
         self.list.SetFocus()
 
-    def move(self, step):
-        if self.games:
-            i = max(0, self.list.GetSelection()) + step
-            self.list.SetSelection(i % len(self.games))
-
     def on_list_key(self, event):
-        if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+        key = event.GetKeyCode()
+        if key in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
             self.play()
+        elif key in (wx.WXK_LEFT, wx.WXK_UP):
+            self.list.move(-1)
+        elif key in (wx.WXK_RIGHT, wx.WXK_DOWN):
+            self.list.move(1)
+        elif key in (wx.WXK_PAGEUP, wx.WXK_PAGEDOWN):
+            self.list.move(-10 if key == wx.WXK_PAGEUP else 10)
+        elif key == wx.WXK_F11:
+            self.ShowFullScreen(not self.IsFullScreen())
         else:
             event.Skip()
 
@@ -279,7 +282,7 @@ class Frame(wx.Frame):
 
     # ---- game ------------------------------------------------------
     def play(self):
-        i = self.list.GetSelection()
+        i = self.list.index if self.games else -1
         if self.core or i < 0 or not self.menu.IsShown():
             return
         name = self.games[i][1]
@@ -356,10 +359,12 @@ class Frame(wx.Frame):
             if lr.X in new:  # Xbox Y
                 self.show_options()
                 return
-            if lr.UP in new:
-                self.move(-1)
-            if lr.DOWN in new:
-                self.move(1)
+            if lr.UP in new or lr.LEFT in new:
+                self.list.move(-1)
+            if lr.DOWN in new or lr.RIGHT in new:
+                self.list.move(1)
+            if lr.L in new or lr.R in new:  # bumpers jump
+                self.list.move(-10 if lr.L in new else 10)
             if lr.B in new:  # Xbox A
                 self.play()
             return

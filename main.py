@@ -12,7 +12,6 @@ from kivy.uix.button import Button
 from kivy.uix.filechooser import FileChooserListView
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.image import Image
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen, ScreenManager
@@ -22,6 +21,7 @@ from kivy.uix.widget import Widget
 from kivy.utils import platform
 
 import libretro
+from shelf import Shelf
 from touch import TouchControls
 
 
@@ -131,12 +131,8 @@ class MenuScreen(Screen):
         root.add_widget(row)
         self.status = Label(size_hint_y=None, height=dp(28))
         root.add_widget(self.status)
-        self.grid = GridLayout(cols=4, spacing=dp(12), size_hint_y=None)
-        self.grid.bind(minimum_height=self.grid.setter("height"),
-                       width=lambda g, w: setattr(g, "cols", max(2, int(w // dp(180)))))
-        scroll = ScrollView()
-        scroll.add_widget(self.grid)
-        root.add_widget(scroll)
+        self.shelf = Shelf(app.play)
+        root.add_widget(self.shelf)
         self.add_widget(root)
 
     def on_pre_enter(self):
@@ -158,7 +154,6 @@ class MenuScreen(Screen):
                        for f in files if f.lower().endswith(".zip"))
         query = self.search.text.lower()
         games = [g for g in games if query in g[0].lower()]
-        self.grid.clear_widgets()
         if error:
             self.status.text = f"Cannot read {roms}: {error}"
         elif games:
@@ -166,20 +161,7 @@ class MenuScreen(Screen):
         else:
             self.status.text = f"No games. Copy ROM zips to {roms}"
         self.status.text_size = (Window.width - dp(32), None)
-        for title, name in games:
-            tile = BoxLayout(orientation="vertical", size_hint=(None, None),
-                             size=(dp(170), dp(180)))
-            art = os.path.join(self.app.base, "art", name + ".png")
-            if os.path.exists(art):
-                tile.add_widget(Image(source=art))
-            button = Button(text=title, halign="center", valign="middle",
-                            background_color=(0.35, 0.2, 0.6, 1))
-            button.bind(size=lambda b, s: setattr(b, "text_size", (s[0] - dp(8), None)))
-            button.bind(on_release=lambda _, n=name: self.app.play(n))
-            if len(tile.children):
-                button.size_hint_y, button.height = None, dp(48)
-            tile.add_widget(button)
-            self.grid.add_widget(tile)
+        self.shelf.set_games(games, [os.path.join(roms, "art"), os.path.join(self.app.base, "art")])
 
 
 class FolderScreen(Screen):
@@ -413,6 +395,14 @@ class CabinetApp(App):
         self.sm.current = "menu"
 
     def on_key(self, window, key, *_):
+        # arrows and Enter drive the menu, for a keyboard or TV remote
+        if self.sm.current == "menu" and not self.menu.search.focus:
+            if key in (275, 276):
+                self.menu.shelf.move(1 if key == 275 else -1)
+                return True
+            if key in (13, 271):
+                self.menu.shelf.play()
+                return True
         if key == 27 and self.sm.current != "menu":  # Android back button
             self.stop_game()
             return True
