@@ -1,4 +1,6 @@
 """Android second screen: the game on a TV (HDMI or cast), controls on the phone."""
+import time
+
 from android.runnable import run_on_ui_thread
 from jnius import autoclass, cast
 
@@ -33,6 +35,7 @@ class TVScreen:
         self.window = self.image = None
         self.closed = self.failed = self.busy = False
         self.size = None
+        self.sent = 0.0
         self.mode = "Original shape"
         self._open(display)
 
@@ -59,6 +62,12 @@ class TVScreen:
     def show(self, frame, rotation, aspect):
         if self.busy or self.failed or not self.image:
             return  # skip a frame rather than queue them up
+        # copying a frame to Java shares the thread that reads the controls,
+        # so send the TV 30 a second and leave the rest of the time for input
+        now = time.monotonic()
+        if now - self.sent < 0.030:
+            return
+        self.sent = now
         data, w, h = frame
         bitmap = Bitmap.createBitmap(w, h, Config.ARGB_8888)  # bytes are RGBA
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(data))

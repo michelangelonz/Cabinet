@@ -35,6 +35,7 @@ class TouchControls(Widget):
         self.on_change, self.on_end = on_change, on_end
         self.touches = {}  # touch uid -> set of button ids
         self.knob = None   # where the thumb is on the stick
+        self.labels = {}   # (text, size) -> texture; making one is slow
         self.bind(pos=self.redraw, size=self.redraw)
 
     def at(self, fx, fy):
@@ -129,11 +130,14 @@ class TouchControls(Widget):
         self._update()
 
     def text(self, value, size, x, y, colour):
-        label = CoreLabel(text=value, font_size=size, bold=True)
-        label.refresh()
-        w, h = label.texture.size
+        if (value, size) not in self.labels:
+            label = CoreLabel(text=value, font_size=size, bold=True)
+            label.refresh()
+            self.labels[value, size] = label.texture
+        texture = self.labels[value, size]
+        w, h = texture.size
         Color(*colour, 1)
-        Rectangle(texture=label.texture, pos=(x - w / 2, y - h / 2), size=(w, h))
+        Rectangle(texture=texture, pos=(x - w / 2, y - h / 2), size=(w, h))
 
     def ring(self, x, y, r, colour, down):
         Color(*((colour[0], colour[1], colour[2], 0.45) if down else (0, 0, 0, 0.35)))
