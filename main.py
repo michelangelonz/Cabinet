@@ -24,6 +24,7 @@ from kivy.utils import platform
 
 import libretro
 import theme
+from gamepad import Gamepad
 from shelf import Shelf
 from sidemenu import Item, SideMenu
 from touch import TouchControls
@@ -267,18 +268,24 @@ class PlayScreen(Screen):
         super().__init__(**kw)
         root = FloatLayout()
         self.view = GameView()
-        self.controls = TouchControls(self.set_buttons)
-        back = Button(text="EXIT", size_hint=(None, None), size=(dp(80), dp(40)),
-                      pos_hint={"center_x": 0.5, "top": 1}, opacity=0.7)
-        back.bind(on_release=lambda _: app.stop_game())
-        for w in (self.view, self.controls, back):
+        self.controls = TouchControls(self.set_touch, app.stop_game)
+        for w in (self.view, self.controls):
             root.add_widget(w)
         self.add_widget(root)
         self.app = app
+        self.touch_held, self.pad_held = set(), set()
 
-    def set_buttons(self, held):
+    def set_touch(self, held):
+        self.touch_held = held
+        self.send()
+
+    def set_pad(self, held):
+        self.pad_held = held
+        self.send()
+
+    def send(self):
         if self.app.core:
-            self.app.core.pressed = held
+            self.app.core.pressed = self.touch_held | self.pad_held
 
 
 class CabinetApp(App):
@@ -307,6 +314,7 @@ class CabinetApp(App):
         self.sm.add_widget(self.folder)
         Window.clearcolor = theme.rgba(theme.BACKGROUND)
         Window.bind(on_keyboard=self.on_key)
+        self.pad = Gamepad(self.on_pad)
         return self.sm
 
     def choose_folder(self):
@@ -408,6 +416,8 @@ class CabinetApp(App):
             self.tv_check = None
         self.close_tv()
         self.game.controls.release_all()
+        self.game.controls.opacity = 1
+        self.game.pad_held = set()
         if self.core:
             self.core.close()
             self.core = None
@@ -441,6 +451,41 @@ class CabinetApp(App):
             self.stop_game()
             return True
         return False
+
+    def on_pad(self, held, new):
+        if self.sm.current == "play":
+            if {libretro.SELECT, libretro.START} <= held:  # View + Menu ends the game
+                self.stop_game()
+                return
+            if new:
+                self.game.controls.opacity = 0  # a tap brings them back
+            self.game.set_pad(held)
+            return
+        self.game.pad_held = set()
+        if self.sm.current != "menu":
+            if libretro.A in new:  # Xbox B
+                self.sm.current = "menu"
+            return
+        side, shelf = self.menu.side, self.menu.shelf
+        if side.parent:
+            if libretro.UP in new:
+                side.highlight(side.index - 1)
+            elif libretro.DOWN in new:
+                side.highlight(side.index + 1)
+            elif libretro.B in new:  # Xbox A
+                side.choose()
+            elif libretro.A in new or libretro.START in new:
+                side.close()
+        elif libretro.START in new or libretro.X in new:  # Menu or Y
+            self.menu.open_menu()
+        elif libretro.LEFT in new or libretro.UP in new:
+            shelf.move(-1)
+        elif libretro.RIGHT in new or libretro.DOWN in new:
+            shelf.move(1)
+        elif libretro.L in new or libretro.R in new:
+            shelf.move(-10 if libretro.L in new else 10)
+        elif libretro.B in new:
+            shelf.play()
 
     def about(self):
         label = Label(text=theme.ABOUT, halign="center", valign="middle")
