@@ -1,0 +1,530 @@
+{
+ "mame_thread_mode": [
+  "Thread Mode",
+  [
+   "enabled",
+   "disabled"
+  ]
+ ],
+ "mame_cheats_enable": [
+  "Cheats",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_throttle": [
+  "Throttle",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_boot_to_bios": [
+  "Boot to BIOS",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_boot_to_osd": [
+  "Boot to OSD",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_read_config": [
+  "Read Configuration",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_write_config": [
+  "Write Configuration",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_mame_paths_enable": [
+  "MAME INI Paths",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_saves": [
+  "Save State Naming",
+  [
+   "game",
+   "system"
+  ]
+ ],
+ "mame_auto_save": [
+  "Auto Save/Load States",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_softlists_enable": [
+  "Softlists",
+  [
+   "enabled",
+   "disabled"
+  ]
+ ],
+ "mame_softlists_auto_media": [
+  "Softlist Automatic Media Type",
+  [
+   "enabled",
+   "disabled"
+  ]
+ ],
+ "mame_media_type": [
+  "Media Type",
+  [
+   "rom",
+   "cart",
+   "cass",
+   "cdrm",
+   "flop",
+   "hard",
+   "prin",
+   "serl"
+  ]
+ ],
+ "mame_joystick_deadzone": [
+  "Joystick Deadzone",
+  [
+   "0.15",
+   "0.00",
+   "0.05",
+   "0.10",
+   "0.20",
+   "0.25",
+   "0.30",
+   "0.35",
+   "0.40",
+   "0.45",
+   "0.50",
+   "0.55",
+   "0.60",
+   "0.65",
+   "0.70",
+   "0.75",
+   "0.80",
+   "0.85",
+   "0.90",
+   "0.95",
+   "1.00"
+  ]
+ ],
+ "mame_joystick_saturation": [
+  "Joystick Saturation",
+  [
+   "0.85",
+   "0.05",
+   "0.10",
+   "0.15",
+   "0.20",
+   "0.25",
+   "0.30",
+   "0.35",
+   "0.40",
+   "0.45",
+   "0.50",
+   "0.55",
+   "0.60",
+   "0.65",
+   "0.70",
+   "0.75",
+   "0.80",
+   "0.90",
+   "0.95",
+   "1.00"
+  ]
+ ],
+ "mame_joystick_threshold": [
+  "Joystick Threshold",
+  [
+   "0.30",
+   "0.05",
+   "0.10",
+   "0.15",
+   "0.20",
+   "0.25",
+   "0.35",
+   "0.40",
+   "0.45",
+   "0.50",
+   "0.55",
+   "0.60",
+   "0.65",
+   "0.70",
+   "0.75",
+   "0.80",
+   "0.85",
+   "0.90",
+   "0.95",
+   "1.00"
+  ]
+ ],
+ "mame_mame_4way_enable": [
+  "Joystick 4-way Simulation",
+  [
+   "disabled",
+   "4way",
+   "strict",
+   "qbert"
+  ]
+ ],
+ "mame_buttons_profiles": [
+  "Profile Buttons Per Game",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_mouse_enable": [
+  "Mouse",
+  [
+   "enabled",
+   "disabled"
+  ]
+ ],
+ "mame_lightgun_mode": [
+  "Lightgun Mode",
+  [
+   "none",
+   "lightgun",
+   "touchscreen"
+  ]
+ ],
+ "mame_lightgun_offscreen_mode": [
+  "Lightgun Offscreen Position",
+  [
+   "free",
+   "fixed (top left)",
+   "fixed (bottom right)"
+  ]
+ ],
+ "mame_rotation_mode": [
+  "Screen Rotation Mode",
+  [
+   "libretro",
+   "internal",
+   "tate-rol",
+   "tate-ror",
+   "none"
+  ]
+ ],
+ "mame_alternate_renderer": [
+  "Alternate Renderer",
+  [
+   "disabled",
+   "enabled",
+   "cropped"
+  ]
+ ],
+ "mame_altres": [
+  "Alternate Renderer Resolution",
+  [
+   "640x480",
+   "640x360",
+   "800x450",
+   "800x600",
+   "960x540",
+   "960x720",
+   "1024x576",
+   "1024x768",
+   "1280x720",
+   "1280x960",
+   "1600x900",
+   "1600x1200",
+   "1440x1080",
+   "1920x1080",
+   "1920x1440",
+   "2560x1440",
+   "2880x2160",
+   "3840x2160"
+  ]
+ ],
+ "mame_cpu_overclock": [
+  "Main CPU Overclock %",
+  [
+   "default",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31",
+   "32",
+   "33",
+   "34",
+   "35",
+   "36",
+   "37",
+   "38",
+   "39",
+   "40",
+   "41",
+   "42",
+   "43",
+   "44",
+   "45",
+   "46",
+   "47",
+   "48",
+   "49",
+   "50",
+   "51",
+   "52",
+   "53",
+   "54",
+   "55",
+   "60",
+   "65",
+   "70",
+   "75",
+   "80",
+   "85",
+   "90",
+   "95",
+   "100",
+   "105",
+   "110",
+   "115",
+   "120",
+   "125",
+   "130",
+   "135",
+   "140",
+   "145",
+   "150",
+   "155",
+   "160",
+   "165",
+   "170",
+   "175",
+   "180",
+   "185",
+   "190",
+   "195",
+   "200",
+   "205",
+   "210",
+   "215",
+   "220",
+   "225",
+   "230",
+   "235",
+   "240",
+   "245",
+   "250",
+   "255",
+   "260",
+   "265",
+   "270",
+   "275",
+   "280",
+   "285",
+   "290",
+   "295",
+   "300",
+   "305",
+   "310",
+   "315",
+   "320",
+   "325",
+   "330",
+   "335",
+   "340",
+   "345",
+   "350",
+   "355",
+   "360",
+   "365",
+   "370",
+   "375",
+   "380",
+   "385",
+   "390",
+   "395",
+   "400"
+  ]
+ ],
+ "mame_cpu_sound_overclock": [
+  "Sound CPU Overclock %",
+  [
+   "default",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20",
+   "21",
+   "22",
+   "23",
+   "24",
+   "25",
+   "26",
+   "27",
+   "28",
+   "29",
+   "30",
+   "31",
+   "32",
+   "33",
+   "34",
+   "35",
+   "36",
+   "37",
+   "38",
+   "39",
+   "40",
+   "41",
+   "42",
+   "43",
+   "44",
+   "45",
+   "46",
+   "47",
+   "48",
+   "49",
+   "50",
+   "51",
+   "52",
+   "53",
+   "54",
+   "55",
+   "60",
+   "65",
+   "70",
+   "75",
+   "80",
+   "85",
+   "90",
+   "95",
+   "100",
+   "105",
+   "110",
+   "115",
+   "120",
+   "125",
+   "130",
+   "135",
+   "140",
+   "145",
+   "150",
+   "155",
+   "160",
+   "165",
+   "170",
+   "175",
+   "180",
+   "185",
+   "190",
+   "195",
+   "200",
+   "205",
+   "210",
+   "215",
+   "220",
+   "225",
+   "230",
+   "235",
+   "240",
+   "245",
+   "250",
+   "255",
+   "260",
+   "265",
+   "270",
+   "275",
+   "280",
+   "285",
+   "290",
+   "295",
+   "300",
+   "305",
+   "310",
+   "315",
+   "320",
+   "325",
+   "330",
+   "335",
+   "340",
+   "345",
+   "350",
+   "355",
+   "360",
+   "365",
+   "370",
+   "375",
+   "380",
+   "385",
+   "390",
+   "395",
+   "400"
+  ]
+ ],
+ "mame_autoloadfastforward": [
+  "Automatic Load Fast-Forward",
+  [
+   "disabled",
+   "enabled"
+  ]
+ ],
+ "mame_coin_limit": [
+  "Coin Limit",
+  [
+   "0",
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9",
+   "10",
+   "11",
+   "12",
+   "13",
+   "14",
+   "15",
+   "16",
+   "17",
+   "18",
+   "19",
+   "20"
+  ]
+ ]
+}
