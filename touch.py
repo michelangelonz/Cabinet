@@ -9,11 +9,24 @@ from kivy.uix.widget import Widget
 import libretro as lr
 
 END = "end"  # not a core button: leaves the game
-STICK_AT, STICK_SIZE = (120, 116), 146  # dp from the bottom left
-FACE_AT, FACE_GAP, FACE_SIZE = (116, 116), 58, 62  # dp from the bottom right
+# Positions are fractions of the screen (x from the left, y from the bottom);
+# sizes are fractions of its height, so the layout holds on any phone.
+STICK_AT, STICK_SIZE = (0.195, 0.50), 0.22
+DPAD_AT, DPAD_SIZE = (0.295, 0.25), 0.24
+FACE_AT, FACE_GAP, FACE_SIZE = (0.845, 0.48), 0.115, 0.105
 # Arcade buttons 1 to 6 are A, B, X, Y, LB, RB, as on a real pad
-FACE = [("A", lr.B, (0, -1), (0.45, 0.85, 0.35)), ("B", lr.A, (1, 0), (0.95, 0.35, 0.35)),
-        ("X", lr.Y, (-1, 0), (0.35, 0.65, 1.0)), ("Y", lr.X, (0, 1), (1.0, 0.82, 0.25))]
+FACE = [("A", lr.B, (0, -1), (0.50, 0.75, 0.0)), ("B", lr.A, (1, 0), (0.93, 0.31, 0.16)),
+        ("X", lr.Y, (-1, 0), (0.0, 0.63, 0.92)), ("Y", lr.X, (0, 1), (1.0, 0.73, 0.0))]
+SHOULDERS = [("LB", lr.L, 0.15), ("RB", lr.R, 0.875)]
+BAR = [("Coin", lr.SELECT), ("Start", lr.START), ("End", END)]
+
+
+def directions(dx, dy):
+    """The one or two directions for an offset from a stick's centre."""
+    sector = int((math.degrees(math.atan2(dy, dx)) + 22.5) % 360 // 45)
+    pairs = ((lr.RIGHT, (7, 0, 1)), (lr.UP, (1, 2, 3)),
+             (lr.LEFT, (3, 4, 5)), (lr.DOWN, (5, 6, 7)))
+    return {ident for ident, sectors in pairs if sector in sectors}
 
 
 class TouchControls(Widget):
@@ -24,50 +37,42 @@ class TouchControls(Widget):
         self.knob = None   # where the thumb is on the stick
         self.bind(pos=self.redraw, size=self.redraw)
 
-    def scale(self):
-        return min(1.0, self.height / dp(340), self.width / dp(640))
+    def at(self, fx, fy):
+        return self.x + fx * self.width, self.y + fy * self.height
 
     def buttons(self):
         """(label, id, centre x, centre y, width, height, colour)"""
-        s = dp(1) * self.scale()
+        h = self.height
         white = (1, 1, 1)
-        fx, fy = self.right - FACE_AT[0] * s, self.y + FACE_AT[1] * s
-        out = [(text, ident, fx + dx * FACE_GAP * s, fy + dy * FACE_GAP * s,
-                FACE_SIZE * s, FACE_SIZE * s, colour) for text, ident, (dx, dy), colour in FACE]
-        out.append(("LB", lr.L, self.x + 76 * s, self.top - 40 * s, 92 * s, 44 * s, white))
-        out.append(("RB", lr.R, self.right - 76 * s, self.top - 40 * s, 92 * s, 44 * s, white))
-        for n, (text, ident) in enumerate((("Coin", lr.SELECT), ("Start", lr.START), ("End", END))):
-            out.append((text, ident, self.center_x + (n - 1) * 84 * s,
-                        self.top - 30 * s, 72 * s, 36 * s, white))
+        fx, fy = self.at(*FACE_AT)
+        out = [(text, ident, fx + dx * FACE_GAP * h, fy + dy * FACE_GAP * h,
+                FACE_SIZE * h, FACE_SIZE * h, colour) for text, ident, (dx, dy), colour in FACE]
+        for text, ident, at in SHOULDERS:
+            out.append((text, ident, *self.at(at, 0.735), 0.17 * h, 0.10 * h, white))
+        for n, (text, ident) in enumerate(BAR):
+            out.append((text, ident, self.x + (0.11 + n * 0.19) * h + dp(8),
+                        self.top - 0.09 * h, 0.17 * h, 0.10 * h, white))
         return out
 
-    def stick(self):
-        s = dp(1) * self.scale()
-        return self.x + STICK_AT[0] * s, self.y + STICK_AT[1] * s, STICK_SIZE * s / 2
+    def sticks(self):
+        """The round stick and the d-pad: (centre x, centre y, radius)."""
+        h = self.height
+        return [(*self.at(*STICK_AT), STICK_SIZE * h / 2), (*self.at(*DPAD_AT), DPAD_SIZE * h / 2)]
 
-    def _hit(self, x, y, sticky):
-        cx, cy, radius = self.stick()
-        dx, dy = x - cx, y - cy
-        dist = math.hypot(dx, dy)
-        # a thumb that started on the stick keeps steering outside it
-        if sticky or dist <= radius * 1.3:
-            out = set()
-            reach = min(dist, radius * 0.6) / dist if dist else 0
-            self.knob = (cx + dx * reach, cy + dy * reach)
-            if dist > radius * 0.2:
-                sector = int((math.degrees(math.atan2(dy, dx)) + 22.5) % 360 // 45)
-                if sector in (7, 0, 1):
-                    out.add(lr.RIGHT)
-                if sector in (1, 2, 3):
-                    out.add(lr.UP)
-                if sector in (3, 4, 5):
-                    out.add(lr.LEFT)
-                if sector in (5, 6, 7):
-                    out.add(lr.DOWN)
-            return out, True
-        slack = dp(5)
+    def _hit(self, x, y, held_by):
+        """held_by is the stick a thumb started on (0 or 1), else None."""
+        for n, (cx, cy, radius) in enumerate(self.sticks()):
+            dx, dy = x - cx, y - cy
+            dist = math.hypot(dx, dy)
+            # a thumb that started on a stick keeps steering outside it
+            if held_by == n or (held_by is None and dist <= radius * 1.25):
+                if n == 0:
+                    reach = min(dist, radius * 0.6) / dist if dist else 0
+                    self.knob = (cx + dx * reach, cy + dy * reach)
+                return (directions(dx, dy) if dist > radius * 0.2 else set()), n
+        slack = 0.012 * self.height
         return {ident for _, ident, bx, by, w, h, _c in self.buttons()
-                if abs(x - bx) <= w / 2 + slack and abs(y - by) <= h / 2 + slack}, False
+                if abs(x - bx) <= w / 2 + slack and abs(y - by) <= h / 2 + slack}, None
 
     def held(self):
         return set().union(*self.touches.values()) if self.touches else set()
@@ -77,8 +82,8 @@ class TouchControls(Widget):
         self.redraw()
 
     def on_touch_down(self, touch):
-        hit, stick = self._hit(*touch.pos, sticky=False)
-        if not hit and not stick:
+        hit, stick = self._hit(*touch.pos, None)
+        if not hit and stick is None:
             self.opacity = 1  # tap the picture to bring hidden controls back
             return False
         self.opacity = 1
@@ -92,7 +97,12 @@ class TouchControls(Widget):
         if touch.grab_current is not self:
             return False
         if touch.uid in self.touches:
-            hit = self._hit(*touch.pos, sticky=touch.ud["stick"])[0]
+            if touch.ud["stick"] is None:
+                slack = 0.012 * self.height
+                hit = {ident for _, ident, bx, by, w, h, _c in self.buttons()
+                       if abs(touch.x - bx) <= w / 2 + slack and abs(touch.y - by) <= h / 2 + slack}
+            else:
+                hit = self._hit(*touch.pos, touch.ud["stick"])[0]
             if END in self.touches[touch.uid]:
                 hit &= {END}  # sliding off End cancels it
             else:
@@ -106,7 +116,7 @@ class TouchControls(Widget):
             return False
         touch.ungrab(self)
         ended = END in self.touches.pop(touch.uid, set())
-        if touch.ud.get("stick"):
+        if touch.ud.get("stick") == 0:
             self.knob = None
         self._update()
         if ended:
@@ -122,32 +132,57 @@ class TouchControls(Widget):
         label = CoreLabel(text=value, font_size=size, bold=True)
         label.refresh()
         w, h = label.texture.size
-        Color(*colour, 0.95)
+        Color(*colour, 1)
         Rectangle(texture=label.texture, pos=(x - w / 2, y - h / 2), size=(w, h))
+
+    def ring(self, x, y, r, colour, down):
+        Color(*((colour[0], colour[1], colour[2], 0.45) if down else (0, 0, 0, 0.35)))
+        Ellipse(pos=(x - r, y - r), size=(2 * r, 2 * r))
+        Color(*colour, 0.95)
+        Line(circle=(x, y, r), width=dp(1.4))
+
+    def dpad(self, cx, cy, r, held):
+        t = r * 0.3  # half the width of an arm
+        outline = [-t, r, t, r, t, t, r, t, r, -t, t, -t, t, -r, -t, -r, -t, -t,
+                   -r, -t, -r, t, -t, t]
+        Color(0, 0, 0, 0.35)
+        Rectangle(pos=(cx - t, cy - r), size=(2 * t, 2 * r))
+        Rectangle(pos=(cx - r, cy - t), size=(r - t, 2 * t))
+        Rectangle(pos=(cx + t, cy - t), size=(r - t, 2 * t))
+        Color(1, 1, 1, 0.45)
+        for ident, x, y, w, h in ((lr.UP, -t, t, 2 * t, r - t), (lr.DOWN, -t, -r, 2 * t, r - t),
+                                  (lr.LEFT, -r, -t, r - t, 2 * t), (lr.RIGHT, t, -t, r - t, 2 * t)):
+            if ident in held:
+                Rectangle(pos=(cx + x, cy + y), size=(w, h))
+        Color(1, 1, 1, 0.95)
+        Line(points=[v + (cx if i % 2 == 0 else cy) for i, v in enumerate(outline)],
+             close=True, width=dp(1.4))
 
     def redraw(self, *_):
         held = self.held()
         self.canvas.clear()
+        white = (1, 1, 1)
+        height = self.height
         with self.canvas:
-            cx, cy, r = self.stick()
-            Color(0, 0, 0, 0.28)
-            Ellipse(pos=(cx - r, cy - r), size=(2 * r, 2 * r))
-            Color(1, 1, 1, 0.45)
-            Line(circle=(cx, cy, r), width=dp(1.2))
-            kx, ky = self.knob or (cx, cy)
-            k = r * 0.48
-            Color(1, 1, 1, 0.55 if self.knob else 0.35)
-            Ellipse(pos=(kx - k, ky - k), size=(2 * k, 2 * k))
+            (sx, sy, sr), (dx, dy, dr) = self.sticks()
+            self.ring(sx, sy, sr, white, False)
+            if self.knob:
+                Color(1, 1, 1, 0.45)
+                k = sr * 0.5
+                Ellipse(pos=(self.knob[0] - k, self.knob[1] - k), size=(2 * k, 2 * k))
+            self.dpad(dx, dy, dr, held)
+            # the bar behind Coin, Start and End
+            Color(0, 0, 0, 0.45)
+            RoundedRectangle(pos=(self.x + dp(8), self.top - 0.16 * height),
+                             size=(0.60 * height, 0.14 * height), radius=[dp(10)])
             for text, ident, bx, by, w, h, colour in self.buttons():
                 down = ident in held
-                Color(*((1, 1, 1, 0.4) if down else (0, 0, 0, 0.28)))
                 if w == h:
-                    Ellipse(pos=(bx - w / 2, by - h / 2), size=(w, h))
-                    Color(1, 1, 1, 0.45)
-                    Line(circle=(bx, by, w / 2), width=dp(1.2))
+                    self.ring(bx, by, w / 2, colour, down)
                 else:
+                    Color(*((1, 1, 1, 0.45) if down else (0, 0, 0, 0.35)))
                     box = (bx - w / 2, by - h / 2, w, h)
-                    RoundedRectangle(pos=box[:2], size=box[2:], radius=[h / 2])
-                    Color(1, 1, 1, 0.45)
-                    Line(rounded_rectangle=(*box, h / 2), width=dp(1.2))
-                self.text(text, h * (0.42 if w == h else 0.4), bx, by, colour)
+                    RoundedRectangle(pos=box[:2], size=box[2:], radius=[h * 0.4])
+                    Color(1, 1, 1, 0.95)
+                    Line(rounded_rectangle=(*box, h * 0.4), width=dp(1.4))
+                self.text(text, h * 0.5, bx, by, colour)

@@ -57,7 +57,7 @@ Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu 
 A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, ROM folder, Scan, Exit) opens from the word Menu, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
 
 ## Controls on Android
-On screen: stick, A B X Y, LB, RB (arcade buttons 1 to 6), Coin, Start and End.
+On screen: stick and d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), and Coin, Start and End in the top left.
 
 A Bluetooth Xbox controller works once it is paired in Android's Bluetooth settings: View is Coin, Menu is Start, View and Menu together end the game. The on-screen controls hide while you use it; tap the picture to get them back.
 
