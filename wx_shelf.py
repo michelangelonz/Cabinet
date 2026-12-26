@@ -2,8 +2,9 @@
 import wx
 
 import covers
+import theme
 
-BACK = wx.Colour(10, 8, 18)
+BACK = wx.Colour(*theme.BACKGROUND)
 
 
 class Shelf(wx.Panel):
@@ -13,6 +14,9 @@ class Shelf(wx.Panel):
         self.on_play = on_play
         self.games, self.index, self.cards = [], 0, []
         self.folders, self.images = [], {}
+        self.actions, self.open, self.choice, self.rows = [], False, 0, []
+        self.note = ""
+        self.Bind(wx.EVT_MOTION, self.on_motion)
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_SIZE, lambda e: self.Refresh())
         self.Bind(wx.EVT_LEFT_DOWN, self.on_click)
@@ -29,6 +33,58 @@ class Shelf(wx.Panel):
         if self.games:
             self.index = (self.index + step) % len(self.games)
             self.Refresh()
+
+    # ---- side menu -------------------------------------------------
+    def show_menu(self, on=True):
+        self.open, self.choice = on, 0
+        self.Refresh()
+
+    def highlight(self, index):
+        self.choice = index % len(self.actions)
+        self.Refresh()
+
+    def choose(self):
+        action = self.actions[self.choice][1]
+        self.show_menu(False)
+        action()
+
+    def row_at(self, point):
+        return next((n for n, rect in enumerate(self.rows) if rect.Contains(point)), None)
+
+    def on_motion(self, event):
+        row = self.row_at(event.GetPosition()) if self.open else None
+        if row is not None and row != self.choice:
+            self.highlight(row)
+
+    def line(self, gc, value, size, x, cy, colour=theme.TEXT, bold=False):
+        info = wx.FontInfo(wx.Size(0, max(int(size), 8)))
+        gc.SetFont(wx.Font(info.Bold() if bold else info), wx.Colour(*colour))
+        gc.DrawText(value, x, cy - gc.GetTextExtent(value)[1] / 2)
+
+    def draw_chrome(self, gc, width, height):
+        """The Menu word and messages, then the menu itself when it is open."""
+        self.line(gc, "Menu", 22, 16, 26)
+        if self.note:
+            gc.SetFont(wx.Font(wx.FontInfo(wx.Size(0, 15))), wx.Colour(*theme.MUTED))
+            tw = gc.GetTextExtent(self.note)[0]
+            gc.DrawText(self.note, max(100, width - tw - 16), 17)
+        self.rows = []
+        if not self.open:
+            return
+        side = 260
+        gc.SetBrush(wx.Brush(wx.Colour(0, 0, 0, 128)))
+        gc.DrawRectangle(0, 0, width, height)
+        gc.SetBrush(wx.Brush(wx.Colour(*theme.PANEL, 248)))
+        gc.DrawRectangle(0, 0, side, height)
+        self.line(gc, "Cabinet", 30, 16, 36, bold=True)
+        row = min(46, (height - 80) / len(self.actions))
+        for n, (label, _) in enumerate(self.actions):
+            y = 72 + n * row
+            self.rows.append(wx.Rect(0, int(y), side, int(row)))
+            if n == self.choice:
+                gc.SetBrush(wx.Brush(wx.Colour(*theme.HIGHLIGHT)))
+                gc.DrawRectangle(0, y, side, row)
+            self.line(gc, label, min(21, row * 0.55), 16, y + row / 2)
 
     def image(self, name):
         if name not in self.images:
@@ -70,9 +126,14 @@ class Shelf(wx.Panel):
         dc.Clear()
         self.cards = []
         width, height = self.GetClientSize()
-        if not self.games or width < 10 or height < 10:
+        if width < 10 or height < 10:
             return
         gc = wx.GraphicsContext.Create(dc)
+        if self.games:
+            self.draw_covers(gc, width, height)
+        self.draw_chrome(gc, width, height)
+
+    def draw_covers(self, gc, width, height):
         title, name = self.games[self.index]
         back = self.image(name)
         if back:
@@ -96,7 +157,7 @@ class Shelf(wx.Panel):
             self.cards.append((wx.Rect(int(x), int(y), int(w), int(h)), offset))
             shade = (1.0, 0.6, 0.4)[abs(offset)]
             if offset == 0:
-                gc.SetBrush(wx.Brush(wx.Colour(255, 204, 51)))
+                gc.SetBrush(wx.Brush(wx.Colour(*theme.ACCENT)))
                 gc.DrawRectangle(x - 4, y - 4, w + 8, h + 8)
             gc.SetBrush(wx.Brush(wx.Colour(int(56 * shade), int(31 * shade), int(102 * shade))))
             gc.DrawRectangle(x, y, w, h)
@@ -114,8 +175,20 @@ class Shelf(wx.Panel):
 
     def on_click(self, event):
         self.SetFocus()
+        point = event.GetPosition()
+        if self.open:
+            row = self.row_at(point)
+            if row is None:
+                self.show_menu(False)
+            else:
+                self.choice = row
+                self.choose()
+            return
+        if point.x < 100 and point.y < 52:
+            self.show_menu()
+            return
         for rect, offset in reversed(self.cards):
-            if rect.Contains(event.GetPosition()):
+            if rect.Contains(point):
                 if offset:
                     self.move(offset)
                 else:  # one click on the middle cover, as on Android

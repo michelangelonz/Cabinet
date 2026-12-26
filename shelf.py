@@ -8,6 +8,7 @@ from kivy.metrics import dp
 from kivy.uix.widget import Widget
 
 import covers
+import theme
 
 
 class Shelf(Widget):
@@ -86,7 +87,7 @@ class Shelf(Widget):
                 self.cards.append((x, y, w, h, offset))
                 shade = (1.0, 0.6, 0.4)[abs(offset)]
                 if offset == 0:
-                    Color(1, 0.8, 0.2, 1)
+                    Color(*theme.rgba(theme.ACCENT))
                     Rectangle(pos=(x - dp(3), y - dp(3)), size=(w + dp(6), h + dp(6)))
                 Color(0.22 * shade, 0.12 * shade, 0.4 * shade, 1)
                 Rectangle(pos=(x, y), size=(w, h))

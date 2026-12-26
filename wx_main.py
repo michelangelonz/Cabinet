@@ -13,6 +13,7 @@ import pygame
 import wx
 
 import libretro as lr
+import theme
 from wx_shelf import Shelf
 
 try:
@@ -124,27 +125,20 @@ class Frame(wx.Frame):
         if os.path.exists(icon):
             self.SetIcon(wx.Icon(icon, wx.BITMAP_TYPE_ICO))
 
+        self.query = ""
         self.menu = wx.Panel(self)
-        self.search = wx.TextCtrl(self.menu, style=wx.TE_PROCESS_ENTER)
-        self.search.SetHint("Search games")
         self.list = Shelf(self.menu, self.play)
+        self.list.actions = [
+            ("Back", lambda: None),
+            ("Search", self.search),
+            ("About", self.about),
+            ("MAME settings", self.show_options),
+            ("ROM folder", self.choose_folder),
+            ("Scan", self.refresh),
+            ("Exit", self.Close),
+        ]
         box = wx.BoxSizer(wx.VERTICAL)
-        options = wx.Button(self.menu, label="Options...")
-        options.Bind(wx.EVT_BUTTON, lambda e: self.show_options())
-        row = wx.BoxSizer(wx.HORIZONTAL)
-        row.Add(self.search, 1, wx.RIGHT, 8)
-        row.Add(options)
-        folder = wx.Button(self.menu, label="ROM folder...")
-        folder.Bind(wx.EVT_BUTTON, lambda e: self.choose_folder())
-        row.Add(folder, 0, wx.LEFT, 8)
-        scan = wx.Button(self.menu, label="Scan")
-        scan.Bind(wx.EVT_BUTTON, lambda e: (self.refresh(), self.list.SetFocus()))
-        row.Add(scan, 0, wx.LEFT, 8)
-        leave = wx.Button(self.menu, label="Exit")
-        leave.Bind(wx.EVT_BUTTON, lambda e: self.Close())
-        row.Add(leave, 0, wx.LEFT, 8)
-        box.Add(row, 0, wx.EXPAND | wx.ALL, 10)
-        box.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        box.Add(self.list, 1, wx.EXPAND)
         self.menu.SetSizer(box)
 
         self.screen = Screen(self)
@@ -158,6 +152,8 @@ class Frame(wx.Frame):
         self.opt_list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.change(1))
         column = wx.BoxSizer(wx.VERTICAL)
         column.Add(back, 0, wx.ALL, 10)
+        column.Add(wx.StaticText(self.opts, label="Left/Right changes a setting. Esc or B goes back."),
+                   0, wx.LEFT | wx.BOTTOM, 10)
         column.Add(self.opt_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
         self.opts.SetSizer(column)
         self.opts.Hide()
@@ -167,10 +163,7 @@ class Frame(wx.Frame):
         outer.Add(self.screen, 1, wx.EXPAND)
         outer.Add(self.opts, 1, wx.EXPAND)
         self.SetSizer(outer)
-        self.CreateStatusBar()
 
-        self.search.Bind(wx.EVT_TEXT, lambda e: self.refresh())
-        self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.play())
         self.list.Bind(wx.EVT_CHAR_HOOK, self.on_list_key)
         self.screen.Bind(wx.EVT_KEY_DOWN, self.on_key_down)
         self.screen.Bind(wx.EVT_KEY_UP, self.on_key_up)
@@ -192,7 +185,7 @@ class Frame(wx.Frame):
                 titles = json.load(f)
         except (OSError, ValueError):
             titles = {}
-        query = self.search.GetValue().lower()
+        query = self.query.lower()
         try:
             files = os.listdir(self.rom_dir)
         except OSError:
@@ -202,8 +195,12 @@ class Frame(wx.Frame):
         self.games = [g for g in self.games if query in g[0].lower()]
         self.list.set_games(self.games, [os.path.join(self.rom_dir, "art"),
                                          os.path.join(BASE, "art")])
-        self.SetStatusText(f"{len(self.games)} games in {self.rom_dir}. Enter or A to play."
-                           if self.games else f"No games in {self.rom_dir}")
+        if self.games:
+            self.SetStatusText(f"{len(self.games)} games")
+        elif query:
+            self.SetStatusText(f'No game matches "{self.query}"')
+        else:
+            self.SetStatusText(f"No games yet. Copy ROM zips to {self.rom_dir}")
 
     def choose_folder(self):
         with wx.DirDialog(self, "ROM folder", self.rom_dir) as dialog:
@@ -213,9 +210,37 @@ class Frame(wx.Frame):
                 self.refresh()
         self.list.SetFocus()
 
+    def SetStatusText(self, text):
+        self.list.note = text
+        self.list.Refresh()
+
+    def search(self):
+        with wx.TextEntryDialog(self, "Game name (leave empty to show all)", "Search",
+                                self.query) as dialog:
+            if dialog.ShowModal() == wx.ID_OK:
+                self.query = dialog.GetValue().strip()
+                self.refresh()
+        self.list.SetFocus()
+
+    def about(self):
+        wx.MessageBox(theme.ABOUT, "About", wx.OK, self)
+        self.list.SetFocus()
+
     def on_list_key(self, event):
         key = event.GetKeyCode()
-        if key in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+        enter = key in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER)
+        if key == wx.WXK_F11:
+            self.ShowFullScreen(not self.IsFullScreen())
+        elif self.list.open:
+            if key in (wx.WXK_UP, wx.WXK_DOWN):
+                self.list.highlight(self.list.choice + (1 if key == wx.WXK_DOWN else -1))
+            elif enter:
+                self.list.choose()
+            elif key == wx.WXK_ESCAPE:
+                self.list.show_menu(False)
+        elif key in (wx.WXK_ESCAPE, ord("M")):
+            self.list.show_menu()
+        elif enter:
             self.play()
         elif key in (wx.WXK_LEFT, wx.WXK_UP):
             self.list.move(-1)
@@ -223,8 +248,6 @@ class Frame(wx.Frame):
             self.list.move(1)
         elif key in (wx.WXK_PAGEUP, wx.WXK_PAGEDOWN):
             self.list.move(-10 if key == wx.WXK_PAGEUP else 10)
-        elif key == wx.WXK_F11:
-            self.ShowFullScreen(not self.IsFullScreen())
         else:
             event.Skip()
 
@@ -242,7 +265,6 @@ class Frame(wx.Frame):
         self.Layout()
         self.fill_options(0)
         self.opt_list.SetFocus()
-        self.SetStatusText("Left/Right changes a setting. Esc or B goes back.")
 
     def fill_options(self, select):
         rows = [f"{desc}:   < {self.chosen.get(key, choices[0])} >"
@@ -362,8 +384,18 @@ class Frame(wx.Frame):
                 if lr.A in new:  # Xbox B
                     self.close_options()
                 return
-            if lr.X in new:  # Xbox Y
-                self.show_options()
+            if self.list.open:
+                if lr.UP in new:
+                    self.list.highlight(self.list.choice - 1)
+                if lr.DOWN in new:
+                    self.list.highlight(self.list.choice + 1)
+                if lr.B in new:  # Xbox A
+                    self.list.choose()
+                elif lr.A in new or lr.START in new:
+                    self.list.show_menu(False)
+                return
+            if lr.START in new or lr.X in new:  # Menu button or Y
+                self.list.show_menu()
                 return
             if lr.UP in new or lr.LEFT in new:
                 self.list.move(-1)

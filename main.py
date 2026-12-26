@@ -22,7 +22,9 @@ from kivy.uix.widget import Widget
 from kivy.utils import platform
 
 import libretro
+import theme
 from shelf import Shelf
+from sidemenu import Item, SideMenu
 from touch import TouchControls
 
 
@@ -109,32 +111,31 @@ class MenuScreen(Screen):
     def __init__(self, app, **kw):
         super().__init__(**kw)
         self.app = app
-        root = BoxLayout(orientation="vertical", padding=dp(16), spacing=dp(12))
-        root.add_widget(Label(text="CABINET", font_size=dp(32), bold=True,
-                              size_hint_y=None, height=dp(48)))
-        self.search = TextInput(hint_text="Search games", multiline=False,
-                                size_hint_y=None, height=dp(44))
-        self.search.bind(text=lambda *_: self.refresh())
-        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
-        row.add_widget(self.search)
-        options = Button(text="OPTIONS", size_hint_x=None, width=dp(120))
-        options.bind(on_release=lambda _: app.show_options())
-        row.add_widget(options)
-        folder = Button(text="ROM FOLDER", size_hint_x=None, width=dp(140))
-        folder.bind(on_release=lambda _: app.choose_folder())
-        row.add_widget(folder)
-        scan = Button(text="SCAN", size_hint_x=None, width=dp(90))
-        scan.bind(on_release=lambda _: self.refresh())
-        row.add_widget(scan)
-        leave = Button(text="EXIT", size_hint_x=None, width=dp(90))
-        leave.bind(on_release=lambda _: app.stop())
-        row.add_widget(leave)
-        root.add_widget(row)
-        self.status = Label(size_hint_y=None, height=dp(28))
-        root.add_widget(self.status)
+        self.root_layout = FloatLayout()
         self.shelf = Shelf(app.play)
-        root.add_widget(self.shelf)
-        self.add_widget(root)
+        self.side = SideMenu([
+            ("Back", lambda: None),
+            ("Search", None),
+            ("About", app.about),
+            ("MAME settings", app.show_options),
+            ("ROM folder", app.choose_folder),
+            ("Scan", self.refresh),
+            ("Exit", app.stop),
+        ], self.refresh)
+        self.search = self.side.search
+        opener = Item(text="Menu", font_size=dp(20), size_hint=(None, None),
+                      size=(dp(100), dp(48)), pos_hint={"x": 0, "top": 1})
+        opener.bind(on_release=lambda _: self.open_menu())
+        self.status = Label(size_hint=(0.75, None), height=dp(48), halign="right",
+                            valign="middle", color=theme.rgba(theme.MUTED),
+                            pos_hint={"right": 0.98, "top": 1})
+        self.status.bind(size=lambda w, s: setattr(w, "text_size", s))
+        for w in (self.shelf, opener, self.status):
+            self.root_layout.add_widget(w)
+        self.add_widget(self.root_layout)
+
+    def open_menu(self):
+        self.side.open(self.root_layout)
 
     def on_pre_enter(self):
         self.refresh()
@@ -158,10 +159,11 @@ class MenuScreen(Screen):
         if error:
             self.status.text = f"Cannot read {roms}: {error}"
         elif games:
-            self.status.text = f"Games: {len(games)} in {roms}"
+            self.status.text = f"{len(games)} games"
+        elif query:
+            self.status.text = f"No game matches \"{query}\""
         else:
-            self.status.text = f"No games. Copy ROM zips to {roms}"
-        self.status.text_size = (Window.width - dp(32), None)
+            self.status.text = f"No games yet. Copy ROM zips to {roms}"
         self.shelf.set_games(games, [os.path.join(roms, "art"), os.path.join(self.app.base, "art")])
 
 
@@ -296,6 +298,7 @@ class CabinetApp(App):
         self.sm.add_widget(self.options)
         self.folder = FolderScreen(self, name="folder")
         self.sm.add_widget(self.folder)
+        Window.clearcolor = theme.rgba(theme.BACKGROUND)
         Window.bind(on_keyboard=self.on_key)
         return self.sm
 
@@ -405,18 +408,37 @@ class CabinetApp(App):
         self.sm.current = "menu"
 
     def on_key(self, window, key, *_):
-        # arrows and Enter drive the menu, for a keyboard or TV remote
-        if self.sm.current == "menu" and not self.menu.search.focus:
-            if key in (275, 276):
+        # arrows and Enter drive the menu, for a keyboard or TV remote;
+        # 27 is Esc and the Android back button, 319 the Menu key
+        if self.sm.current == "menu":
+            side = self.menu.side
+            if side.parent:
+                if key in (273, 274):
+                    side.highlight(side.index + (1 if key == 274 else -1))
+                elif key in (13, 271):
+                    side.close() if side.search.focus else side.choose()
+                elif key == 27:
+                    side.close()
+                else:
+                    return False
+            elif key in (27, 319):
+                self.menu.open_menu()
+            elif key in (275, 276):
                 self.menu.shelf.move(1 if key == 275 else -1)
-                return True
-            if key in (13, 271):
+            elif key in (13, 271):
                 self.menu.shelf.play()
-                return True
-        if key == 27 and self.sm.current != "menu":  # Android back button
+            else:
+                return False
+            return True
+        if key == 27:
             self.stop_game()
             return True
         return False
+
+    def about(self):
+        label = Label(text=theme.ABOUT, halign="center", valign="middle")
+        label.bind(size=lambda widget, size: setattr(widget, "text_size", size))
+        Popup(title="About", content=label, size_hint=(0.8, 0.6)).open()
 
     def on_pause(self):
         self.close_tv()  # it comes back on the next check
