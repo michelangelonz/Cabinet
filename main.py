@@ -25,6 +25,7 @@ from kivy.utils import platform
 
 import art
 import artfetch
+import updater
 import games
 import libretro
 import psp
@@ -515,7 +516,6 @@ class CabinetApp(App):
     def check_tv(self, *_):
         """Follow a TV being plugged in, cast to, or disconnected mid-game."""
         import tv
-import updater
         display = tv.find_display()
         if self.tv and (display is None or display.getDisplayId() != self.tv.display_id):
             self.close_tv()
