@@ -5,8 +5,7 @@ import covers
 import theme
 
 HEADER = 64  # kept clear for the icon and title
-MENU_WORD = wx.Rect(170, 8, 80, 48)
-BRAND = wx.Rect(8, 8, 162, 48)  # the icon and title open the menu too
+BRAND = wx.Rect(8, 8, 162, 48)  # clicking the icon or title opens the menu
 
 BACK = wx.Colour(*theme.BACKGROUND)
 
@@ -72,13 +71,12 @@ class Shelf(wx.Panel):
         self.line(gc, "Cabinet", 26, 62, 32, bold=True)
 
     def draw_chrome(self, gc, width, height):
-        """The Menu word and messages, then the menu itself when it is open."""
+        """The title and messages, then the menu itself when it is open."""
         self.brand(gc)
-        self.line(gc, "Menu", 20, MENU_WORD.x + 8, 32)
         if self.note:
             gc.SetFont(wx.Font(wx.FontInfo(wx.Size(0, 15))), wx.Colour(*theme.MUTED))
             tw = gc.GetTextExtent(self.note)[0]
-            gc.DrawText(self.note, max(MENU_WORD.right + 16, width - tw - 16), 24)
+            gc.DrawText(self.note, max(BRAND.right + 16, width - tw - 16), 24)
         self.rows = []
         if not self.open:
             return
@@ -195,7 +193,7 @@ class Shelf(wx.Panel):
                 self.choice = row
                 self.choose()
             return
-        if MENU_WORD.Contains(point) or BRAND.Contains(point):
+        if BRAND.Contains(point):
             self.show_menu()
             return
         for rect, offset in reversed(self.cards):
