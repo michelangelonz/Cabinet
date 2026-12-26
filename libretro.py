@@ -1,6 +1,7 @@
 """Minimal libretro host (ctypes), enough to run a MAME core inside Kivy."""
 import ctypes as C
 import json
+import os
 from array import array
 
 PIX_1555, PIX_8888, PIX_565 = 0, 1, 2
@@ -37,6 +38,8 @@ SAMPLE = C.CFUNCTYPE(None, C.c_int16, C.c_int16)
 BATCH = C.CFUNCTYPE(C.c_size_t, C.c_void_p, C.c_size_t)
 POLL = C.CFUNCTYPE(None)
 STATE = C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)
+# printf-style in C; the two fixed arguments are enough to receive it
+LOG = C.CFUNCTYPE(None, C.c_int, C.c_char_p)
 
 _tables = {}
 
@@ -70,6 +73,8 @@ class Core:
         self.loaded = False
         self.fps, self.sample_rate, self.aspect = 60.0, 48000, 4 / 3
 
+        self.log = []              # the core's error messages, unformatted
+        self._log = LOG(self._on_log)
         # keep references so the callbacks are not garbage collected
         self._cbs = (ENV(self._env), VIDEO(self._video), SAMPLE(self._sample),
                      BATCH(self._batch), POLL(lambda: None), STATE(self._state))
@@ -93,6 +98,8 @@ class Core:
         self.sample_rate = int(av.timing.sample_rate) or 48000
         self.aspect = g.aspect_ratio if g.aspect_ratio > 0 else g.base_width / g.base_height
         self.loaded = True
+        # the core only lists its settings once a game loads, so keep them
+        save_chosen(os.path.join(self._savedir.value.decode(), OPTION_LIST), self.options)
         return True
 
     def run(self):
@@ -143,6 +150,8 @@ class Core:
             var.value = C.addressof(self._vars[var.key])
         elif cmd == 17:  # GET_VARIABLE_UPDATE
             C.cast(data, C.POINTER(C.c_bool))[0] = False
+        elif cmd == 27:  # GET_LOG_INTERFACE: MAME 2003-Plus calls it unchecked
+            C.cast(data, C.POINTER(C.c_void_p))[0] = C.cast(self._log, C.c_void_p)
         elif cmd == 37:  # SET_GEOMETRY
             g = C.cast(data, C.POINTER(Geometry))[0]
             if g.aspect_ratio > 0:
@@ -150,6 +159,10 @@ class Core:
         else:
             return False
         return True
+
+    def _on_log(self, level, text):
+        if level >= 3 and text:  # 3 = error
+            self.log.append(text.decode(errors="replace").strip())
 
     def _video(self, data, width, height, pitch):
         if not data:  # duplicated frame
@@ -178,6 +191,7 @@ class Core:
         return int(port == 0 and device & 0xFF == 1 and ident in self.pressed)
 
 
+OPTION_LIST = "core_options.json"
 SCREEN_KEY = "cabinet_screen"
 SCREEN_SIZES = ["Original shape", "A bit wider", "Stretch to fill"]
 
@@ -195,10 +209,11 @@ def fit(width, height, aspect, mode):
 
 
 def read_options(core_path, system_dir, save_dir):
-    """Ask the core which settings it offers, without loading a game."""
-    core = Core(core_path, system_dir, save_dir)
-    options = {SCREEN_KEY: ("Screen size", SCREEN_SIZES), **core.options}
+    """The settings screen: ours, then the core's from the last game loaded."""
+    core = Core(core_path, system_dir, save_dir)  # fails here if the core is missing
     core.close()
+    options = {SCREEN_KEY: ("Screen size", SCREEN_SIZES)}
+    options.update(load_chosen(os.path.join(save_dir, OPTION_LIST)))
     return options
 
 
