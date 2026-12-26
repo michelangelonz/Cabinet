@@ -53,7 +53,8 @@ jobs:
         shell: bash
         run: |
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip
-          unzip core.zip mame2003_plus_libretro.dll -d dist/Cabinet
+          7z e core.zip mame2003_plus_libretro.dll -odist/Cabinet -y
+          test -s dist/Cabinet/mame2003_plus_libretro.dll
           cp icon.ico dist/Cabinet/
       - uses: actions/upload-artifact@v7
         with:
