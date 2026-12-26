@@ -179,3 +179,15 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Cabinet
+!buildozer.spec
+libs/
+.buildozer/
+bin/
+roms/
+system/
+saves/
+art/
+options.json
+settings.json
+titles.json

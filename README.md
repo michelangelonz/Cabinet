@@ -1,2 +1,64 @@
 # Cabinet
 
+A selection screen and touch controls around the MAME 2003-Plus libretro core.
+
+## Build the APK on GitHub
+1. Make a repository whose top level is the contents of this `cabinet` folder, including `.github`.
+2. Push it. Open the Actions tab and wait for "Build apps" to finish.
+3. Download `Cabinet-apk` from the finished run, unzip it, copy the APK to your phone and tap it.
+
+The build downloads the MAME core and packs it into the APK.
+
+## Windows build
+The same run makes `Cabinet-windows`. Download it, unzip it to a folder you can write to, and run
+`Cabinet.exe`. No Python is needed. Windows may warn you because the app is unsigned.
+
+## Or build it yourself (Linux or WSL)
+1. Download `mame2003_plus_libretro_android.so.zip` from
+   https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/
+2. Unzip it and save it as `libs/arm64-v8a/libmame2003_plus.so`.
+3. `pip install buildozer`, then `buildozer android debug deploy run`.
+
+## Games
+Run the app once, then copy ROM zips to
+`Android/data/org.example.cabinet/files/roms/`.
+ROMs must suit MAME 2003-Plus (based on the 0.78 set). Use only ROMs you have the right to use.
+
+Optional, in the same `files` folder:
+- `art/<romname>.png` for tile artwork
+- `titles.json`, for example `{"pacman": "Pac-Man"}`, for friendly names
+
+## Desktop
+Put the desktop core next to `main.py` (or set `MAME_CORE`) and run `python main.py`.
+Put ROMs in `roms/`. Sound is Android only for now.
+
+The core has its own licence, which does not allow commercial use.
+
+## wxPython version (keyboard or Xbox controller, with sound)
+1. `pip install wxPython pygame numpy sounddevice`
+2. On Windows, download `mame2003_plus_libretro.dll.zip` from
+   https://buildbot.libretro.com/nightly/windows/x86_64/latest/
+   and unzip the DLL next to `wx_main.py`.
+3. Put ROM zips in `roms/` and run `python wx_main.py`.
+
+| Action | Keyboard | Xbox |
+|---|---|---|
+| Move | Arrows | D-pad or left stick |
+| Buttons 1-6 | Z X C A S D | A B X Y LB RB |
+| Coin / Start | 5 / 1 | View / Menu |
+| Back to list | Esc | View + Menu together |
+| Full screen | F11 | |
+
+## Options
+Both versions have their own options screen (the Options button, or Y on an Xbox pad). It lists the settings the core offers. Changes apply the next time a game starts.
+Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu (DIP switches and so on).
+
+## ROM folder
+Both versions have a ROM folder button and remember your choice. On Android, the first press opens
+the system page where you allow the app to reach all files; allow it, go back and press again.
+
+## Playing on a TV (Android)
+Connect the TV before or during a game. If Android offers it as a second screen, the game moves to
+the TV and the phone keeps the controls. A USB-C to HDMI adapter is the surest way, on a phone that
+supports video output. Casting depends on the phone and TV: some only mirror the whole screen.
+Expect some lag over wireless. Sound follows Android's normal output.

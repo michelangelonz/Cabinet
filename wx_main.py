@@ -1,0 +1,391 @@
+"""wxPython front end for the same libretro core: keyboard or Xbox controller."""
+import json
+import os
+import sys
+import time
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# keep reading the pad although the window belongs to wx, not SDL
+os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
+
+import numpy as np
+import pygame
+import wx
+
+import libretro as lr
+
+try:
+    import sounddevice as sd
+except (ImportError, OSError):
+    sd = None
+
+# a packaged .exe keeps its files beside itself, not inside the bundle
+BASE = os.path.dirname(os.path.abspath(
+    sys.executable if getattr(sys, "frozen", False) else __file__))
+SETTINGS = os.path.join(BASE, "settings.json")
+EXT = {"win32": "dll", "darwin": "dylib"}.get(sys.platform, "so")
+OPTIONS = os.path.join(BASE, "options.json")
+CORE = os.environ.get("MAME_CORE", os.path.join(BASE, "mame2003_plus_libretro." + EXT))
+
+KEYS = {
+    wx.WXK_UP: lr.UP, wx.WXK_DOWN: lr.DOWN, wx.WXK_LEFT: lr.LEFT, wx.WXK_RIGHT: lr.RIGHT,
+    ord("Z"): lr.B, ord("X"): lr.A, ord("C"): lr.Y,
+    ord("A"): lr.X, ord("S"): lr.L, ord("D"): lr.R,
+    ord("5"): lr.SELECT, ord("1"): lr.START,
+}
+# Xbox pad as numbered by SDL's GameController API
+PAD = {
+    pygame.CONTROLLER_BUTTON_A: lr.B, pygame.CONTROLLER_BUTTON_B: lr.A,
+    pygame.CONTROLLER_BUTTON_X: lr.Y, pygame.CONTROLLER_BUTTON_Y: lr.X,
+    pygame.CONTROLLER_BUTTON_LEFTSHOULDER: lr.L, pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: lr.R,
+    pygame.CONTROLLER_BUTTON_BACK: lr.SELECT, pygame.CONTROLLER_BUTTON_START: lr.START,
+    pygame.CONTROLLER_BUTTON_DPAD_UP: lr.UP, pygame.CONTROLLER_BUTTON_DPAD_DOWN: lr.DOWN,
+    pygame.CONTROLLER_BUTTON_DPAD_LEFT: lr.LEFT, pygame.CONTROLLER_BUTTON_DPAD_RIGHT: lr.RIGHT,
+}
+
+
+class Pad:
+    """First connected controller, with hot-plugging."""
+    def __init__(self):
+        pygame.init()
+        from pygame._sdl2 import controller
+        self.api = controller
+        controller.init()
+        self.pad = None
+
+    def read(self):
+        pygame.event.pump()
+        if self.pad and not self.pad.attached():
+            self.pad = None
+        if not self.pad:
+            for i in range(self.api.get_count()):
+                if self.api.is_controller(i):
+                    self.pad = self.api.Controller(i)
+                    break
+        if not self.pad:
+            return set()
+        held = {ident for button, ident in PAD.items() if self.pad.get_button(button)}
+        x = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)
+        y = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY)
+        if x < -12000:
+            held.add(lr.LEFT)
+        if x > 12000:
+            held.add(lr.RIGHT)
+        if y < -12000:
+            held.add(lr.UP)
+        if y > 12000:
+            held.add(lr.DOWN)
+        return held
+
+
+def to_rgb(frame):
+    data, w, h = frame
+    return np.frombuffer(data, np.uint8).reshape(h, w, 4)[:, :, :3].copy()
+
+
+class Screen(wx.Panel):
+    def __init__(self, parent):
+        super().__init__(parent, style=wx.WANTS_CHARS)
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.image, self.aspect = None, 4 / 3
+        self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.Bind(wx.EVT_SIZE, lambda e: self.Refresh())
+
+    def show(self, frame, rotation, aspect):
+        rgb = np.rot90(to_rgb(frame), rotation)
+        h, w = rgb.shape[:2]
+        self.image = wx.Image(w, h, rgb.tobytes())
+        self.aspect = aspect
+        self.Refresh(False)
+
+    def on_paint(self, _):
+        dc = wx.AutoBufferedPaintDC(self)
+        dc.SetBackground(wx.BLACK_BRUSH)
+        dc.Clear()
+        if not self.image:
+            return
+        width, height = self.GetClientSize()
+        w, h = width, int(width / self.aspect)
+        if h > height:
+            w, h = int(height * self.aspect), height
+        if w > 0 and h > 0:
+            dc.DrawBitmap(wx.Bitmap(self.image.Scale(w, h)), (width - w) // 2, (height - h) // 2)
+
+
+class Frame(wx.Frame):
+    def __init__(self):
+        super().__init__(None, title="Cabinet", size=(900, 700))
+        for d in ("roms", "system", "saves"):
+            os.makedirs(os.path.join(BASE, d), exist_ok=True)
+        self.core = self.stream = None
+        self.keys, self.last_pad, self.games = set(), set(), []
+        self.rom_dir = lr.load_chosen(SETTINGS).get("rom_dir", os.path.join(BASE, "roms"))
+        icon = os.path.join(BASE, "icon.ico")
+        if os.path.exists(icon):
+            self.SetIcon(wx.Icon(icon, wx.BITMAP_TYPE_ICO))
+
+        self.menu = wx.Panel(self)
+        self.search = wx.TextCtrl(self.menu, style=wx.TE_PROCESS_ENTER)
+        self.search.SetHint("Search games")
+        self.list = wx.ListBox(self.menu)
+        self.list.SetFont(wx.Font(wx.FontInfo(18)))
+        box = wx.BoxSizer(wx.VERTICAL)
+        options = wx.Button(self.menu, label="Options...")
+        options.Bind(wx.EVT_BUTTON, lambda e: self.show_options())
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(self.search, 1, wx.RIGHT, 8)
+        row.Add(options)
+        folder = wx.Button(self.menu, label="ROM folder...")
+        folder.Bind(wx.EVT_BUTTON, lambda e: self.choose_folder())
+        row.Add(folder, 0, wx.LEFT, 8)
+        leave = wx.Button(self.menu, label="Exit")
+        leave.Bind(wx.EVT_BUTTON, lambda e: self.Close())
+        row.Add(leave, 0, wx.LEFT, 8)
+        box.Add(row, 0, wx.EXPAND | wx.ALL, 10)
+        box.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        self.menu.SetSizer(box)
+
+        self.screen = Screen(self)
+        self.screen.Hide()
+        self.opts = wx.Panel(self)
+        back = wx.Button(self.opts, label="Back")
+        back.Bind(wx.EVT_BUTTON, lambda e: self.close_options())
+        self.opt_list = wx.ListBox(self.opts)
+        self.opt_list.SetFont(wx.Font(wx.FontInfo(16)))
+        self.opt_list.Bind(wx.EVT_CHAR_HOOK, self.on_option_key)
+        self.opt_list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.change(1))
+        column = wx.BoxSizer(wx.VERTICAL)
+        column.Add(back, 0, wx.ALL, 10)
+        column.Add(self.opt_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        self.opts.SetSizer(column)
+        self.opts.Hide()
+
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(self.menu, 1, wx.EXPAND)
+        outer.Add(self.screen, 1, wx.EXPAND)
+        outer.Add(self.opts, 1, wx.EXPAND)
+        self.SetSizer(outer)
+        self.CreateStatusBar()
+
+        self.search.Bind(wx.EVT_TEXT, lambda e: self.refresh())
+        self.search.Bind(wx.EVT_TEXT_ENTER, lambda e: self.play())
+        self.list.Bind(wx.EVT_LISTBOX_DCLICK, lambda e: self.play())
+        self.list.Bind(wx.EVT_CHAR_HOOK, self.on_list_key)
+        self.screen.Bind(wx.EVT_KEY_DOWN, self.on_key_down)
+        self.screen.Bind(wx.EVT_KEY_UP, self.on_key_up)
+        self.screen.Bind(wx.EVT_KILL_FOCUS, lambda e: (self.keys.clear(), e.Skip()))
+        self.Bind(wx.EVT_CLOSE, self.on_close)
+
+        self.pad = Pad()
+        self.timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.tick, self.timer)
+        self.refresh()
+        self.list.SetFocus()
+        self.timer.Start(8)
+
+    # ---- menu ------------------------------------------------------
+    def refresh(self):
+        try:
+            with open(os.path.join(BASE, "titles.json"), encoding="utf-8") as f:
+                titles = json.load(f)
+        except (OSError, ValueError):
+            titles = {}
+        query = self.search.GetValue().lower()
+        try:
+            files = os.listdir(self.rom_dir)
+        except OSError:
+            files = []
+        self.games = sorted((titles.get(f[:-4], f[:-4]), f[:-4])
+                            for f in files if f.lower().endswith(".zip"))
+        self.games = [g for g in self.games if query in g[0].lower()]
+        self.list.Set([title for title, _ in self.games])
+        if self.games:
+            self.list.SetSelection(0)
+        self.SetStatusText(f"{len(self.games)} games. Enter or A to play."
+                           if self.games else f"No games in {self.rom_dir}")
+
+    def choose_folder(self):
+        with wx.DirDialog(self, "ROM folder", self.rom_dir) as dialog:
+            if dialog.ShowModal() == wx.ID_OK:
+                self.rom_dir = dialog.GetPath()
+                lr.save_chosen(SETTINGS, {"rom_dir": self.rom_dir})
+                self.refresh()
+        self.list.SetFocus()
+
+    def move(self, step):
+        if self.games:
+            i = max(0, self.list.GetSelection()) + step
+            self.list.SetSelection(i % len(self.games))
+
+    def on_list_key(self, event):
+        if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+            self.play()
+        else:
+            event.Skip()
+
+    # ---- options screen --------------------------------------------
+    def show_options(self):
+        try:
+            self.options = lr.read_options(CORE, os.path.join(BASE, "system"),
+                                           os.path.join(BASE, "saves"))
+        except OSError as e:
+            self.SetStatusText(f"Could not load the MAME core: {e}")
+            return
+        self.chosen = lr.load_chosen(OPTIONS)
+        self.menu.Hide()
+        self.opts.Show()
+        self.Layout()
+        self.fill_options(0)
+        self.opt_list.SetFocus()
+        self.SetStatusText("Left/Right changes a setting. Esc or B goes back.")
+
+    def fill_options(self, select):
+        rows = [f"{desc}:   < {self.chosen.get(key, choices[0])} >"
+                for key, (desc, choices) in self.options.items()]
+        self.opt_list.Set(rows)
+        if rows:
+            self.opt_list.SetSelection(select % len(rows))
+
+    def change(self, step):
+        i = self.opt_list.GetSelection()
+        if i < 0:
+            return
+        key, (_, choices) = list(self.options.items())[i]
+        current = self.chosen.get(key, choices[0])
+        at = choices.index(current) if current in choices else 0
+        self.chosen[key] = choices[(at + step) % len(choices)]
+        lr.save_chosen(OPTIONS, self.chosen)
+        self.fill_options(i)
+
+    def close_options(self):
+        self.opts.Hide()
+        self.menu.Show()
+        self.Layout()
+        self.list.SetFocus()
+        self.refresh()
+
+    def on_option_key(self, event):
+        key = event.GetKeyCode()
+        if key == wx.WXK_ESCAPE:
+            self.close_options()
+        elif key in (wx.WXK_RIGHT, wx.WXK_RETURN):
+            self.change(1)
+        elif key == wx.WXK_LEFT:
+            self.change(-1)
+        else:
+            event.Skip()
+
+    # ---- game ------------------------------------------------------
+    def play(self):
+        i = self.list.GetSelection()
+        if self.core or i < 0 or not self.menu.IsShown():
+            return
+        name = self.games[i][1]
+        try:
+            self.core = lr.Core(CORE, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
+                                lr.load_chosen(OPTIONS))
+            ok = self.core.load(os.path.join(self.rom_dir, name + ".zip"))
+        except OSError as e:
+            self.stop()
+            self.SetStatusText(f"Could not load the MAME core: {e}")
+            return
+        if not ok:
+            self.stop()
+            self.SetStatusText(f"{name} would not load. Check the ROM set version.")
+            return
+        if sd:
+            try:
+                self.stream = sd.RawOutputStream(samplerate=self.core.sample_rate,
+                                                 channels=2, dtype="int16")
+                self.stream.start()
+            except sd.PortAudioError:
+                self.stream = None
+        self.menu.Hide()
+        self.screen.Show()
+        self.Layout()
+        self.screen.SetFocus()
+        self.keys.clear()
+        self.next_frame = time.perf_counter()
+
+    def stop(self):
+        if self.stream:
+            self.stream.close()
+            self.stream = None
+        if self.core:
+            self.core.close()
+            self.core = None
+        self.screen.image = None
+        self.screen.Hide()
+        self.menu.Show()
+        self.Layout()
+        self.list.SetFocus()
+
+    def on_key_down(self, event):
+        key = event.GetKeyCode()
+        if key == wx.WXK_ESCAPE:
+            self.stop()
+        elif key == wx.WXK_F11:
+            self.ShowFullScreen(not self.IsFullScreen())
+        elif key in KEYS:
+            self.keys.add(KEYS[key])
+
+    def on_key_up(self, event):
+        self.keys.discard(KEYS.get(event.GetKeyCode()))
+
+    def tick(self, _):
+        pad = self.pad.read()
+        new, self.last_pad = pad - self.last_pad, pad
+        if not self.core:
+            if not self.IsActive():
+                return
+            if self.opts.IsShown():
+                count = self.opt_list.GetCount()
+                for button, step in ((lr.UP, -1), (lr.DOWN, 1)):
+                    if button in new and count:
+                        self.opt_list.SetSelection((self.opt_list.GetSelection() + step) % count)
+                if lr.LEFT in new:
+                    self.change(-1)
+                if lr.RIGHT in new or lr.B in new:
+                    self.change(1)
+                if lr.A in new:  # Xbox B
+                    self.close_options()
+                return
+            if lr.X in new:  # Xbox Y
+                self.show_options()
+                return
+            if lr.UP in new:
+                self.move(-1)
+            if lr.DOWN in new:
+                self.move(1)
+            if lr.B in new:  # Xbox A
+                self.play()
+            return
+        if {lr.SELECT, lr.START} <= pad:  # View + Menu returns to the list
+            self.stop()
+            return
+        self.core.pressed = self.keys | pad
+        step, now = 1 / self.core.fps, time.perf_counter()
+        self.next_frame = max(self.next_frame, now - step * 3)
+        ran = False
+        while self.next_frame <= now:
+            self.core.run()
+            self.next_frame += step
+            ran = True
+        if ran:
+            audio = self.core.take_audio()
+            if self.stream and audio:
+                # drop what does not fit, so the window never blocks on sound
+                self.stream.write(audio[:self.stream.write_available * 4])
+            if self.core.frame:
+                self.screen.show(self.core.frame, self.core.rotation, self.core.aspect)
+
+    def on_close(self, event):
+        self.timer.Stop()
+        self.stop()
+        event.Skip()
+
+
+if __name__ == "__main__":
+    app = wx.App()
+    Frame().Show()
+    app.MainLoop()

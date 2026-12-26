@@ -1,0 +1,62 @@
+name: Build apps
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool libtool-bin libltdl-dev pkg-config cmake zlib1g-dev libncurses-dev libffi-dev libssl-dev autopoint gettext
+          pip install buildozer setuptools "cython<3.1"
+      - name: Fetch the MAME 2003-Plus core
+        run: |
+          mkdir -p libs/arm64-v8a
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/mame2003_plus_libretro_android.so.zip
+          unzip -p core.zip mame2003_plus_libretro_android.so > libs/arm64-v8a/libmame2003_plus.so
+          test -s libs/arm64-v8a/libmame2003_plus.so
+          rm core.zip
+      - name: Build
+        run: buildozer -v android debug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cabinet-apk
+          path: bin/*.apk
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install packages
+        run: pip install pyinstaller wxPython pygame numpy sounddevice
+      - name: Build
+        run: pyinstaller --noconfirm --windowed --name Cabinet --icon icon.ico --hidden-import pygame._sdl2.controller wx_main.py
+      - name: Add the icon and the MAME 2003-Plus core
+        shell: bash
+        run: |
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip
+          unzip core.zip mame2003_plus_libretro.dll -d dist/Cabinet
+          cp icon.ico dist/Cabinet/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cabinet-windows
+          path: dist/Cabinet
+          if-no-files-found: error
