@@ -39,7 +39,12 @@ jobs:
           test -s libs/arm64-v8a/libmame2003_plus.so
           rm core.zip
       - name: Build
-        run: buildozer -v android debug
+        run: |
+          # newer charset-normalizer releases ship a wheel the Android build rejects;
+          # a pip constraint reaches every pip call, including dependency resolution
+          echo "charset-normalizer==2.1.1" > "$RUNNER_TEMP/constraints.txt"
+          export PIP_CONSTRAINT="$RUNNER_TEMP/constraints.txt"
+          buildozer -v android debug
       - uses: actions/upload-artifact@v7
         with:
           name: Cabinet-apk
