@@ -12,6 +12,7 @@ import numpy as np
 import pygame
 import wx
 
+import art
 import games
 import libretro as lr
 import psp
@@ -133,6 +134,7 @@ class Frame(wx.Frame):
         self.keys, self.last_pad, self.games = set(), set(), []
         self.stick_keys = set()
         self.rom_dir = lr.load_chosen(SETTINGS).get("rom_dir", os.path.join(BASE, "roms"))
+        self.art_dir = lr.load_chosen(SETTINGS).get("art_dir", "")
         icon = os.path.join(BASE, "icon.ico")
         if os.path.exists(icon):
             self.SetIcon(wx.Icon(icon, wx.BITMAP_TYPE_ICO))
@@ -149,6 +151,7 @@ class Frame(wx.Frame):
             ("About", self.about),
             ("MAME settings", self.show_options),
             ("ROM folder", self.choose_folder),
+            ("Artwork folder", self.choose_art_folder),
             ("Scan", self.refresh),
             ("Exit", self.Close),
         ]
@@ -206,8 +209,7 @@ class Frame(wx.Frame):
         except OSError:
             self.games = []
         self.games = [g for g in self.games if query in g[0].lower()]
-        self.list.set_games(self.games, [os.path.join(self.rom_dir, "art"),
-                                         os.path.join(BASE, "art")])
+        self.list.set_games(self.games, art.cover_folders(self.art_dir, self.rom_dir, BASE))
         if self.games:
             self.SetStatusText(f"{len(self.games)} games")
         elif query:
@@ -220,6 +222,14 @@ class Frame(wx.Frame):
             if dialog.ShowModal() == wx.ID_OK:
                 self.rom_dir = dialog.GetPath()
                 self.remember("rom_dir", self.rom_dir)
+                self.refresh()
+        self.list.SetFocus()
+
+    def choose_art_folder(self):
+        with wx.DirDialog(self, "Artwork folder", self.art_dir or self.rom_dir) as dialog:
+            if dialog.ShowModal() == wx.ID_OK:
+                self.art_dir = dialog.GetPath()
+                self.remember("art_dir", self.art_dir)
                 self.refresh()
         self.list.SetFocus()
 
@@ -330,6 +340,9 @@ class Frame(wx.Frame):
         try:
             if is_psp:
                 psp.prepare(os.path.join(BASE, "system"), BASE)
+            else:
+                art.give_mame(self.art_dir, name, os.path.join(self.rom_dir, name),
+                              os.path.join(BASE, "system"))
             self.core = lr.Core(PSP_CORE if is_psp else CORE,
                                 os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
                                 lr.load_chosen(OPTIONS),

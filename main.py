@@ -23,6 +23,7 @@ from kivy.uix.widget import Widget
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.utils import platform
 
+import art
 import games
 import libretro
 import psp
@@ -130,6 +131,7 @@ class MenuScreen(Screen):
             ("About", app.about),
             ("MAME settings", app.show_options),
             ("ROM folder", app.choose_folder),
+            ("Artwork folder", app.choose_art_folder),
             ("Scan", self.refresh),
             ("Exit", app.stop),
         ], self.refresh, app.icon)
@@ -177,11 +179,11 @@ class MenuScreen(Screen):
             self.status.text = f"No game matches \"{query}\""
         else:
             self.status.text = f"No games yet. Copy games to {roms}"
-        self.shelf.set_games(found, [os.path.join(roms, "art"), os.path.join(self.app.base, "art")])
+        self.shelf.set_games(found, art.cover_folders(self.app.art_dir, roms, self.app.base))
 
 
 class FolderScreen(Screen):
-    """Browse to the folder that holds the ROM zips."""
+    """Browse to a folder: the games, or the artwork."""
     def __init__(self, app, **kw):
         super().__init__(**kw)
         root = BoxLayout(orientation="vertical", padding=dp(16), spacing=dp(8))
@@ -190,7 +192,7 @@ class FolderScreen(Screen):
         self.chooser.bind(path=self.show_choice, selection=self.show_choice)
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         use = Button(text="USE THIS FOLDER")
-        use.bind(on_release=lambda _: app.set_rom_dir(self.chosen()))
+        use.bind(on_release=lambda _: self.on_use(self.chosen()))
         cancel = Button(text="CANCEL")
         cancel.bind(on_release=lambda _: setattr(app.sm, "current", "menu"))
         row.add_widget(use)
@@ -201,7 +203,8 @@ class FolderScreen(Screen):
             root.add_widget(w)
         self.add_widget(root)
 
-    def open(self, path):
+    def open(self, path, on_use):
+        self.on_use = on_use
         self.chooser.path = path
         self.chooser.selection = []
         self.show_choice()
@@ -314,8 +317,9 @@ class CabinetApp(App):
     def build(self):
         self.base = base_dir()
         self.settings = os.path.join(self.base, "settings.json")
-        self.rom_dir = libretro.load_chosen(self.settings).get(
-            "rom_dir", os.path.join(self.base, "roms"))
+        settings = libretro.load_chosen(self.settings)
+        self.rom_dir = settings.get("rom_dir", os.path.join(self.base, "roms"))
+        self.art_dir = settings.get("art_dir", "")
         self.icon = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
         for d in ("roms", "system", "saves", "art"):
             os.makedirs(os.path.join(self.base, d), exist_ok=True)
@@ -334,21 +338,37 @@ class CabinetApp(App):
         return self.sm
 
     def choose_folder(self):
-        start = self.rom_dir
+        self.browse(self.rom_dir, self.set_rom_dir, "ROM FOLDER")
+
+    def choose_art_folder(self):
+        self.browse(self.art_dir or self.rom_dir, self.set_art_dir, "ARTWORK FOLDER")
+
+    def browse(self, start, on_use, item):
         if platform == "android":
             if not allow_storage():
-                self.menu.status.text = "Allow file access, then press ROM FOLDER again."
+                self.menu.status.text = f"Allow file access, then press {item} again."
                 return
             if start.startswith(self.base):
                 start = "/storage/emulated/0"
-        self.folder.open(start if os.path.isdir(start) else os.path.expanduser("~"))
+        self.folder.open(start if os.path.isdir(start) else os.path.expanduser("~"), on_use)
         self.sm.current = "folder"
 
     def set_rom_dir(self, path):
         self.rom_dir = path
-        libretro.save_chosen(self.settings, {"rom_dir": path})
+        self.remember("rom_dir", path)
         self.sm.current = "menu"
         self.menu.refresh()
+
+    def set_art_dir(self, path):
+        self.art_dir = path
+        self.remember("art_dir", path)
+        self.sm.current = "menu"
+        self.menu.refresh()
+
+    def remember(self, key, value):
+        settings = libretro.load_chosen(self.settings)
+        settings[key] = value
+        libretro.save_chosen(self.settings, settings)
 
     def core_dirs(self):
         return os.path.join(self.base, "system"), os.path.join(self.base, "saves")
@@ -379,6 +399,9 @@ class CabinetApp(App):
         is_psp = games.is_psp(name)
         if is_psp:
             psp.prepare(self.core_dirs()[0], os.path.dirname(os.path.abspath(__file__)))
+        else:
+            art.give_mame(self.art_dir, name, os.path.join(self.rom_dir, name),
+                          self.core_dirs()[0])
         self.core = libretro.Core(
             core_path(is_psp), *self.core_dirs(), chosen,
             libretro.PSP_OPTION_LIST if is_psp else libretro.OPTION_LIST)

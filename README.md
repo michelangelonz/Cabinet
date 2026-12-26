@@ -71,7 +71,10 @@ On a keyboard, I J K L move the analog stick.
 PPSSPP is GPL licensed: https://github.com/hrydgard/ppsspp
 
 ## Cover art
-Put `<game>.png` or `.jpg` (same name as the zip) in an `art` folder inside your ROM folder.
+Put `<game>.png` or `.jpg` (same name as the zip) in an `art` folder inside your ROM folder, or pick
+any folder with **Artwork folder** in the side menu. MAME bezel and backdrop zips (old `.art` format,
+named like the ROM) go in the chosen folder too; Cabinet hands the right one to MAME when a game starts.
+In testing, bezels on upright (vertical) games appeared sideways.
 
 ## ROM folder
 Tap a folder to pick it (double-tap opens it), then press USE THIS FOLDER. It is scanned straight away; SCAN looks again after you add games.
