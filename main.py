@@ -122,6 +122,9 @@ class MenuScreen(Screen):
         folder = Button(text="ROM FOLDER", size_hint_x=None, width=dp(140))
         folder.bind(on_release=lambda _: app.choose_folder())
         row.add_widget(folder)
+        scan = Button(text="SCAN", size_hint_x=None, width=dp(90))
+        scan.bind(on_release=lambda _: self.refresh())
+        row.add_widget(scan)
         leave = Button(text="EXIT", size_hint_x=None, width=dp(90))
         leave.bind(on_release=lambda _: app.stop())
         row.add_widget(leave)
@@ -146,16 +149,22 @@ class MenuScreen(Screen):
                 titles = json.load(f)
         except (OSError, ValueError):
             titles = {}
+        error = None
         try:
             files = os.listdir(roms)
-        except OSError:
-            files = []
+        except OSError as e:
+            files, error = [], e.strerror
         games = sorted((titles.get(f[:-4], f[:-4]), f[:-4])
                        for f in files if f.lower().endswith(".zip"))
         query = self.search.text.lower()
         games = [g for g in games if query in g[0].lower()]
         self.grid.clear_widgets()
-        self.status.text = f"Games: {len(games)}" if games else f"No games. Copy ROM zips to {roms}"
+        if error:
+            self.status.text = f"Cannot read {roms}: {error}"
+        elif games:
+            self.status.text = f"Games: {len(games)} in {roms}"
+        else:
+            self.status.text = f"No games. Copy ROM zips to {roms}"
         self.status.text_size = (Window.width - dp(32), None)
         for title, name in games:
             tile = BoxLayout(orientation="vertical", size_hint=(None, None),
@@ -180,17 +189,33 @@ class FolderScreen(Screen):
         root = BoxLayout(orientation="vertical", padding=dp(16), spacing=dp(8))
         self.path = Label(size_hint_y=None, height=dp(32), shorten=True)
         self.chooser = FileChooserListView(dirselect=True, filters=[lambda folder, name: False])
-        self.chooser.bind(path=lambda _, p: setattr(self.path, "text", p))
+        self.chooser.bind(path=self.show_choice, selection=self.show_choice)
         row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(8))
         use = Button(text="USE THIS FOLDER")
-        use.bind(on_release=lambda _: app.set_rom_dir(self.chooser.path))
+        use.bind(on_release=lambda _: app.set_rom_dir(self.chosen()))
         cancel = Button(text="CANCEL")
         cancel.bind(on_release=lambda _: setattr(app.sm, "current", "menu"))
         row.add_widget(use)
         row.add_widget(cancel)
-        for w in (self.path, self.chooser, row):
+        hint = Label(text="Tap a folder to pick it, double-tap to open it",
+                     size_hint_y=None, height=dp(24))
+        for w in (self.path, hint, self.chooser, row):
             root.add_widget(w)
         self.add_widget(root)
+
+    def open(self, path):
+        self.chooser.path = path
+        self.chooser.selection = []
+        self.show_choice()
+
+    def chosen(self):
+        """The highlighted folder, or the one being browsed if none is."""
+        picked = self.chooser.selection
+        path = os.path.join(self.chooser.path, picked[0]) if picked else self.chooser.path
+        return os.path.normpath(path)
+
+    def show_choice(self, *_):
+        self.path.text = self.chosen()
 
 
 def allow_storage():
@@ -299,14 +324,14 @@ class CabinetApp(App):
                 return
             if start.startswith(self.base):
                 start = "/storage/emulated/0"
-        self.folder.chooser.path = start if os.path.isdir(start) else os.path.expanduser("~")
-        self.folder.path.text = self.folder.chooser.path
+        self.folder.open(start if os.path.isdir(start) else os.path.expanduser("~"))
         self.sm.current = "folder"
 
     def set_rom_dir(self, path):
         self.rom_dir = path
         libretro.save_chosen(self.settings, {"rom_dir": path})
         self.sm.current = "menu"
+        self.menu.refresh()
 
     def core_dirs(self):
         return os.path.join(self.base, "system"), os.path.join(self.base, "saves")

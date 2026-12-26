@@ -54,6 +54,8 @@ Both versions have their own options screen (the Options button, or Y on an Xbox
 Turn on the core's "Display MAME Menu" setting to reach MAME's own in-game menu (DIP switches and so on).
 
 ## ROM folder
+Tap a folder to pick it (double-tap opens it), then press USE THIS FOLDER. It is scanned straight away; SCAN looks again after you add games.
+
 Both versions have a ROM folder button and remember your choice. On Android, the first press opens
 the system page where you allow the app to reach all files; allow it, go back and press again.
 

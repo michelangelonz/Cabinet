@@ -137,6 +137,9 @@ class Frame(wx.Frame):
         folder = wx.Button(self.menu, label="ROM folder...")
         folder.Bind(wx.EVT_BUTTON, lambda e: self.choose_folder())
         row.Add(folder, 0, wx.LEFT, 8)
+        scan = wx.Button(self.menu, label="Scan")
+        scan.Bind(wx.EVT_BUTTON, lambda e: (self.refresh(), self.list.SetFocus()))
+        row.Add(scan, 0, wx.LEFT, 8)
         leave = wx.Button(self.menu, label="Exit")
         leave.Bind(wx.EVT_BUTTON, lambda e: self.Close())
         row.Add(leave, 0, wx.LEFT, 8)
@@ -200,7 +203,7 @@ class Frame(wx.Frame):
         self.list.Set([title for title, _ in self.games])
         if self.games:
             self.list.SetSelection(0)
-        self.SetStatusText(f"{len(self.games)} games. Enter or A to play."
+        self.SetStatusText(f"{len(self.games)} games in {self.rom_dir}. Enter or A to play."
                            if self.games else f"No games in {self.rom_dir}")
 
     def choose_folder(self):
