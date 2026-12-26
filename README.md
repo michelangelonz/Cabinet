@@ -63,12 +63,12 @@ A Bluetooth Xbox controller works once it is paired in Android's Bluetooth setti
 
 ## PSP games
 Cabinet picks the engine from the file type: `.zip` runs in MAME, while `.iso`, `.cso`, `.chd` and
-`.pbp` open in PPSSPP, which you install separately. Keep them in the ROM folder or a `psp` folder
-inside it. PSP games use PPSSPP's own controls, and casting from Cabinet does not apply to them.
+`.pbp` run on the PPSSPP core inside Cabinet, with the same controls and TV support. Keep them in the
+ROM folder or a `psp` folder inside it. Nothing else needs installing. On screen, the round stick is
+the PSP's analog stick, the d-pad is its d-pad, and A B X Y are Cross, Circle, Square, Triangle.
+On a keyboard, I J K L move the analog stick.
 
-- Android: install PPSSPP, then in PPSSPP browse to your Cabinet ROM folder and grant it access
-  once. The folder must be on phone storage or an SD card, not Cabinet's own `Android/data` folder.
-- Windows: a normal PPSSPP install is found automatically; otherwise Cabinet asks where it is.
+PPSSPP is GPL licensed: https://github.com/hrydgard/ppsspp
 
 ## Cover art
 Put `<game>.png` or `.jpg` (same name as the zip) in an `art` folder inside your ROM folder.

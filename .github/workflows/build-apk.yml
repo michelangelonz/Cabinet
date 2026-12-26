@@ -38,6 +38,16 @@ jobs:
           unzip -p core.zip mame2003_plus_libretro_android.so > libs/arm64-v8a/libmame2003_plus.so
           test -s libs/arm64-v8a/libmame2003_plus.so
           rm core.zip
+      - name: Fetch the PPSSPP core and its data files
+        run: |
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/ppsspp_libretro_android.so.zip
+          unzip -p core.zip ppsspp_libretro_android.so > libs/arm64-v8a/libppsspp.so
+          test -s libs/arm64-v8a/libppsspp.so
+          # for the log: every library named here has to exist on the phone
+          readelf -d libs/arm64-v8a/libppsspp.so | grep NEEDED
+          rm core.zip
+          curl -fsSL -o ppsspp_assets.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
+          unzip -l ppsspp_assets.zip | grep -q ppge_atlas.zim
       - name: Build
         run: |
           # newer charset-normalizer releases ship a wheel the Android build rejects;
@@ -70,6 +80,12 @@ jobs:
           7z e core.zip mame2003_plus_libretro.dll -odist/Cabinet -y
           test -s dist/Cabinet/mame2003_plus_libretro.dll
           cp icon.ico icon.png dist/Cabinet/
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/ppsspp_libretro.dll.zip
+          7z e core.zip ppsspp_libretro.dll -odist/Cabinet -y
+          test -s dist/Cabinet/ppsspp_libretro.dll
+          curl -fsSL -o assets.zip https://buildbot.libretro.com/assets/system/PPSSPP.zip
+          7z x assets.zip -odist/Cabinet/system -y
+          test -s dist/Cabinet/system/PPSSPP/ppge_atlas.zim
       - uses: actions/upload-artifact@v7
         with:
           name: Cabinet-windows

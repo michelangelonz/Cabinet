@@ -30,13 +30,20 @@ def directions(dx, dy):
 
 
 class TouchControls(Widget):
-    def __init__(self, on_change, on_end, **kw):
+    def __init__(self, on_change, on_end, on_stick=None, **kw):
         super().__init__(**kw)
         self.on_change, self.on_end = on_change, on_end
+        self.on_stick = on_stick
+        self.psp = False   # PSP: the round stick is analog, separate from the d-pad
+        self.stick = (0.0, 0.0)
         self.touches = {}  # touch uid -> set of button ids
         self.knob = None   # where the thumb is on the stick
         self.labels = {}   # (text, size) -> texture; making one is slow
         self.bind(pos=self.redraw, size=self.redraw)
+
+    def set_psp(self, psp):
+        self.psp = psp
+        self.redraw()
 
     def at(self, fx, fy):
         return self.x + fx * self.width, self.y + fy * self.height
@@ -51,6 +58,8 @@ class TouchControls(Widget):
         for text, ident, at in SHOULDERS:
             out.append((text, ident, *self.at(at, 0.735), 0.17 * h, 0.10 * h, white))
         for n, (text, ident) in enumerate(BAR):
+            if self.psp and ident == lr.SELECT:
+                text = "Select"
             out.append((text, ident, self.x + (0.11 + n * 0.19) * h + dp(8),
                         self.top - 0.09 * h, 0.17 * h, 0.10 * h, white))
         return out
@@ -70,6 +79,10 @@ class TouchControls(Widget):
                 if n == 0:
                     reach = min(dist, radius * 0.6) / dist if dist else 0
                     self.knob = (cx + dx * reach, cy + dy * reach)
+                    if self.psp:
+                        full = radius * 0.6
+                        self.stick = ((self.knob[0] - cx) / full, (cy - self.knob[1]) / full)
+                        return set(), n
                 return (directions(dx, dy) if dist > radius * 0.2 else set()), n
         slack = 0.012 * self.height
         return {ident for _, ident, bx, by, w, h, _c in self.buttons()
@@ -79,6 +92,8 @@ class TouchControls(Widget):
         return set().union(*self.touches.values()) if self.touches else set()
 
     def _update(self):
+        if self.on_stick:
+            self.on_stick(self.stick)
         self.on_change(self.held() - {END})
         self.redraw()
 
@@ -118,7 +133,7 @@ class TouchControls(Widget):
         touch.ungrab(self)
         ended = END in self.touches.pop(touch.uid, set())
         if touch.ud.get("stick") == 0:
-            self.knob = None
+            self.knob, self.stick = None, (0.0, 0.0)
         self._update()
         if ended:
             self.on_end()
@@ -126,7 +141,7 @@ class TouchControls(Widget):
 
     def release_all(self):
         self.touches.clear()
-        self.knob = None
+        self.knob, self.stick = None, (0.0, 0.0)
         self._update()
 
     def text(self, value, size, x, y, colour):

@@ -1,4 +1,4 @@
-"""Minimal libretro host (ctypes), enough to run a MAME core inside Kivy."""
+"""Minimal libretro host (ctypes), enough to run the MAME and PPSSPP cores."""
 import ctypes as C
 import json
 import os
@@ -41,6 +41,24 @@ STATE = C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)
 # printf-style in C; the two fixed arguments are enough to receive it
 LOG = C.CFUNCTYPE(None, C.c_int, C.c_char_p)
 
+
+
+VOIDFN = C.CFUNCTYPE(None)
+FBO = C.CFUNCTYPE(C.c_size_t)
+PROC = C.CFUNCTYPE(C.c_void_p, C.c_char_p)
+
+
+class HWRender(C.Structure):
+    _fields_ = [("context_type", C.c_int), ("context_reset", C.c_void_p),
+                ("get_current_framebuffer", C.c_void_p), ("get_proc_address", C.c_void_p),
+                ("depth", C.c_bool), ("stencil", C.c_bool), ("bottom_left_origin", C.c_bool),
+                ("version_major", C.c_uint), ("version_minor", C.c_uint),
+                ("cache_context", C.c_bool), ("context_destroy", C.c_void_p),
+                ("debug_context", C.c_bool)]
+
+
+HW_FRAME = C.c_void_p(-1).value  # video data: "the picture is in the framebuffer"
+
 _tables = {}
 
 
@@ -58,7 +76,13 @@ def _rgba_table(fmt):
 
 
 class Core:
-    def __init__(self, core_path, system_dir, save_dir, chosen=None):
+    def __init__(self, core_path, system_dir, save_dir, chosen=None,
+                 option_list="core_options.json"):
+        self.option_list = option_list
+        self.gl = None             # off-screen OpenGL, for cores that ask
+        self._reset = self._destroy = None
+        self.analog = (0.0, 0.0)   # left stick, -1 to 1, down and right positive
+        self.stopped = False       # the core asked to be closed
         self.chosen = chosen or {}  # option key -> value picked by the user
         self.options = {}          # key -> (description, choices)
         self.lib = C.CDLL(core_path)
@@ -98,18 +122,38 @@ class Core:
         self.sample_rate = int(av.timing.sample_rate) or 48000
         self.aspect = g.aspect_ratio if g.aspect_ratio > 0 else g.base_width / g.base_height
         self.loaded = True
+        if self.gl:
+            with self.gl:
+                self.gl.make_target(max(g.max_width, g.base_width),
+                                    max(g.max_height, g.base_height))
+                self._reset()
         # the core only lists its settings once a game loads, so keep them
-        save_chosen(os.path.join(self._savedir.value.decode(), OPTION_LIST), self.options)
+        save_chosen(os.path.join(self._savedir.value.decode(), self.option_list), self.options)
         return True
 
     def run(self):
-        self.lib.retro_run()
+        if self.gl:
+            with self.gl:
+                self.lib.retro_run()
+        else:
+            self.lib.retro_run()
 
     def reset(self):
         self.lib.retro_reset()
 
     def close(self):
+        if self.gl:
+            with self.gl:
+                self._unload()
+            self.gl.close()
+            self.gl = None
+        else:
+            self._unload()
+
+    def _unload(self):
         if self.loaded:
+            if self.gl and self._destroy:
+                self._destroy()
             self.lib.retro_unload_game()
             self.loaded = False
         self.lib.retro_deinit()
@@ -152,6 +196,13 @@ class Core:
             C.cast(data, C.POINTER(C.c_bool))[0] = False
         elif cmd == 27:  # GET_LOG_INTERFACE: MAME 2003-Plus calls it unchecked
             C.cast(data, C.POINTER(C.c_void_p))[0] = C.cast(self._log, C.c_void_p)
+        elif cmd == 56:  # GET_PREFERRED_HW_RENDER
+            import glctx
+            C.cast(data, C.POINTER(C.c_uint))[0] = glctx.Context.kind
+        elif cmd == 14:  # SET_HW_RENDER
+            return self._start_gl(C.cast(data, C.POINTER(HWRender))[0])
+        elif cmd == 7:   # SHUTDOWN: the game could not start, or has quit
+            self.stopped = True
         elif cmd == 37:  # SET_GEOMETRY
             g = C.cast(data, C.POINTER(Geometry))[0]
             if g.aspect_ratio > 0:
@@ -160,12 +211,30 @@ class Core:
             return False
         return True
 
+    def _start_gl(self, hw):
+        import glctx
+        try:
+            self.gl = self.gl or glctx.Context()
+        except (OSError, ImportError) as e:  # the core falls back to software
+            self.log.append(f"OpenGL unavailable: {e}")
+            return False
+        self._reset = VOIDFN(hw.context_reset)
+        self._destroy = VOIDFN(hw.context_destroy) if hw.context_destroy else None
+        self._fbo_cb = FBO(lambda: self.gl.fbo.value)
+        self._proc_cb = PROC(self.gl.address)
+        hw.get_current_framebuffer = C.cast(self._fbo_cb, C.c_void_p)
+        hw.get_proc_address = C.cast(self._proc_cb, C.c_void_p)
+        return True
+
     def _on_log(self, level, text):
         if level >= 3 and text:  # 3 = error
             self.log.append(text.decode(errors="replace").strip())
 
     def _video(self, data, width, height, pitch):
         if not data:  # duplicated frame
+            return
+        if data == HW_FRAME:
+            self.frame = (self.gl.read(width, height), width, height)
             return
         row = width * (4 if self.pixfmt == PIX_8888 else 2)
         raw = C.string_at(data, pitch * (height - 1) + row)
@@ -188,10 +257,13 @@ class Core:
         return frames
 
     def _state(self, port, device, index, ident):
+        if port == 0 and device & 0xFF == 5:  # analog
+            return int(self.analog[ident] * 32767) if index == 0 and ident < 2 else 0
         return int(port == 0 and device & 0xFF == 1 and ident in self.pressed)
 
 
 OPTION_LIST = "core_options.json"
+PSP_OPTION_LIST = "psp_options.json"
 SCREEN_KEY = "cabinet_screen"
 SCREEN_SIZES = ["Original shape", "A bit wider", "Stretch to fill"]
 
@@ -213,7 +285,8 @@ def read_options(core_path, system_dir, save_dir):
     core = Core(core_path, system_dir, save_dir)  # fails here if the core is missing
     core.close()
     options = {SCREEN_KEY: ("Screen size", SCREEN_SIZES)}
-    options.update(load_chosen(os.path.join(save_dir, OPTION_LIST)))
+    for name in (OPTION_LIST, PSP_OPTION_LIST):
+        options.update(load_chosen(os.path.join(save_dir, name)))
     return options
 
 

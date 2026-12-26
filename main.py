@@ -25,7 +25,7 @@ from kivy.utils import platform
 
 import games
 import libretro
-import ppsspp
+import psp
 import theme
 from gamepad import Gamepad
 from shelf import Shelf
@@ -41,11 +41,13 @@ def base_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def core_path():
+def core_path(is_psp=False):
     if platform == "android":
-        return "libmame2003_plus.so"  # packaged inside the APK
+        return "libppsspp.so" if is_psp else "libmame2003_plus.so"  # inside the APK
     ext = {"win": "dll", "macosx": "dylib"}.get(platform, "so")
-    return os.environ.get("MAME_CORE", os.path.join(base_dir(), "mame2003_plus_libretro." + ext))
+    name = "ppsspp" if is_psp else "mame2003_plus"
+    return os.environ.get("PSP_CORE" if is_psp else "MAME_CORE",
+                          os.path.join(base_dir(), f"{name}_libretro.{ext}"))
 
 
 class Audio:
@@ -271,12 +273,13 @@ class PlayScreen(Screen):
         super().__init__(**kw)
         root = FloatLayout()
         self.view = GameView()
-        self.controls = TouchControls(self.set_touch, app.stop_game)
+        self.controls = TouchControls(self.set_touch, app.stop_game, self.set_stick)
         for w in (self.view, self.controls):
             root.add_widget(w)
         self.add_widget(root)
         self.app = app
         self.touch_held, self.pad_held = set(), set()
+        self.touch_stick = self.pad_stick = (0.0, 0.0)
 
     def set_touch(self, held):
         self.touch_held = held
@@ -286,9 +289,19 @@ class PlayScreen(Screen):
         self.pad_held = held
         self.send()
 
+    def set_stick(self, stick):
+        self.touch_stick = stick
+        self.send()
+
+    def set_pad_stick(self, stick):
+        self.pad_stick = stick
+        self.send()
+
     def send(self):
         if self.app.core:
             self.app.core.pressed = self.touch_held | self.pad_held
+            self.app.core.analog = (self.touch_stick if any(self.touch_stick)
+                                    else self.pad_stick)
 
 
 class CabinetApp(App):
@@ -317,7 +330,7 @@ class CabinetApp(App):
         self.sm.add_widget(self.folder)
         Window.clearcolor = theme.rgba(theme.BACKGROUND)
         Window.bind(on_keyboard=self.on_key)
-        self.pad = Gamepad(self.on_pad)
+        self.pad = Gamepad(self.on_pad, self.game.set_pad_stick)
         return self.sm
 
     def choose_folder(self):
@@ -350,23 +363,10 @@ class CabinetApp(App):
 
     def play(self, name):
         try:
-            if games.is_psp(name):
-                self.start_psp(name)
-                return
             self.start_game(name)
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop_game()
             self.fail(f"{name} did not start.\n\n{type(e).__name__}: {e}")
-
-    def start_psp(self, name):
-        path = os.path.join(self.rom_dir, name)
-        if platform == "android":
-            ppsspp.start_android(path)
-            return
-        program = ppsspp.find_windows(self.base)
-        if not program:
-            raise RuntimeError("PPSSPP was not found. Install it, then try again.")
-        ppsspp.start_desktop(program, path)
 
     def fail(self, message):
         self.menu.status.text = " ".join(message.split())
@@ -376,12 +376,20 @@ class CabinetApp(App):
 
     def start_game(self, name):
         chosen = libretro.load_chosen(os.path.join(self.base, "options.json"))
-        self.core = libretro.Core(core_path(), *self.core_dirs(), chosen)
+        is_psp = games.is_psp(name)
+        if is_psp:
+            psp.prepare(self.core_dirs()[0], os.path.dirname(os.path.abspath(__file__)))
+        self.core = libretro.Core(
+            core_path(is_psp), *self.core_dirs(), chosen,
+            libretro.PSP_OPTION_LIST if is_psp else libretro.OPTION_LIST)
         if not self.core.load(os.path.join(self.rom_dir, name)):
             self.stop_game()
-            self.fail(f"{name} would not load.\n\nThe ROM zip must be from the "
-                      "MAME 2003-Plus (0.78) set.")
+            why = ("PPSSPP could not open this file." if is_psp else
+                   "The ROM zip must be from the MAME 2003-Plus (0.78) set.")
+            self.fail(f"{name} would not load.\n\n{why}")
             return
+        self.game.controls.set_psp(is_psp)
+        self.pad.analog_mode(is_psp)
         self.screen_mode = chosen.get(libretro.SCREEN_KEY, libretro.SCREEN_SIZES[0])
         self.game.view.mode = self.screen_mode
         self.game.view.key = None
@@ -399,6 +407,10 @@ class CabinetApp(App):
         while self.debt >= step:
             self.core.run()
             self.debt -= step
+            if self.core.stopped:
+                self.stop_game()
+                self.fail("The game closed. If it never appeared, the file may be damaged.")
+                return
         self.audio.write(self.core.take_audio())
         if self.core.frame:
             on_tv = self.tv and not self.tv.failed
@@ -434,6 +446,8 @@ class CabinetApp(App):
         self.game.controls.release_all()
         self.game.controls.opacity = 1
         self.game.pad_held = set()
+        self.game.touch_stick = self.game.pad_stick = (0.0, 0.0)
+        self.pad.analog_mode(False)
         if self.core:
             self.core.close()
             self.core = None

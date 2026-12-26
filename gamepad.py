@@ -15,8 +15,10 @@ PUSH = 16000  # how far a stick moves before it counts
 
 class Gamepad:
     """on_change(held, newly_pressed) is called whenever the pad changes."""
-    def __init__(self, on_change):
-        self.on_change = on_change
+    def __init__(self, on_change, on_stick=None):
+        self.on_change, self.on_stick = on_change, on_stick
+        self.analog = False  # True: the left stick is not also a d-pad
+        self.stick = [0.0, 0.0]
         self.parts = {}  # source (button, stick axis, d-pad) -> set of ids
         self.held = set()
         self.opened = set()
@@ -43,6 +45,13 @@ class Gamepad:
             self.update()
         self.opened = present
 
+    def analog_mode(self, on):
+        self.analog = on
+        self.stick = [0.0, 0.0]
+        for source in [s for s in self.parts if s[1] == "axis"]:
+            del self.parts[source]
+        self.held = set().union(*self.parts.values()) if self.parts else set()
+
     def set(self, source, ids):
         if ids:
             self.parts[source] = ids
@@ -64,7 +73,11 @@ class Gamepad:
         self.set((stick, "button", button), set())
 
     def axis(self, window, stick, axis, value):
-        if axis in (0, 1):  # left stick
+        if axis in (0, 1) and self.analog:
+            self.stick[axis] = max(-1.0, min(1.0, value / 32767))
+            if self.on_stick:
+                self.on_stick(tuple(self.stick))
+        elif axis in (0, 1):  # left stick
             low, high = (lr.LEFT, lr.RIGHT) if axis == 0 else (lr.UP, lr.DOWN)
             ids = {low} if value < -PUSH else {high} if value > PUSH else set()
             self.set((stick, "axis", axis), ids)

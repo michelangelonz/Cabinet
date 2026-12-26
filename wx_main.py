@@ -14,7 +14,7 @@ import wx
 
 import games
 import libretro as lr
-import ppsspp
+import psp
 import theme
 from wx_shelf import Shelf
 
@@ -30,6 +30,9 @@ SETTINGS = os.path.join(BASE, "settings.json")
 EXT = {"win32": "dll", "darwin": "dylib"}.get(sys.platform, "so")
 OPTIONS = os.path.join(BASE, "options.json")
 CORE = os.environ.get("MAME_CORE", os.path.join(BASE, "mame2003_plus_libretro." + EXT))
+PSP_CORE = os.environ.get("PSP_CORE", os.path.join(BASE, "ppsspp_libretro." + EXT))
+# the PSP's analog stick from the keyboard: (axis, direction)
+STICK_KEYS = {ord("J"): (0, -1), ord("L"): (0, 1), ord("I"): (1, -1), ord("K"): (1, 1)}
 
 KEYS = {
     wx.WXK_UP: lr.UP, wx.WXK_DOWN: lr.DOWN, wx.WXK_LEFT: lr.LEFT, wx.WXK_RIGHT: lr.RIGHT,
@@ -56,6 +59,8 @@ class Pad:
         self.api = controller
         controller.init()
         self.pad = None
+        self.analog = False      # True: the left stick is not also a d-pad
+        self.stick = (0.0, 0.0)
 
     def read(self):
         pygame.event.pump()
@@ -67,10 +72,14 @@ class Pad:
                     self.pad = self.api.Controller(i)
                     break
         if not self.pad:
+            self.stick = (0.0, 0.0)
             return set()
         held = {ident for button, ident in PAD.items() if self.pad.get_button(button)}
         x = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)
         y = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY)
+        self.stick = (max(-1.0, x / 32767), max(-1.0, y / 32767))
+        if self.analog:
+            return held
         if x < -12000:
             held.add(lr.LEFT)
         if x > 12000:
@@ -120,8 +129,9 @@ class Frame(wx.Frame):
         super().__init__(None, title="Cabinet", size=(900, 700))
         for d in ("roms", "system", "saves"):
             os.makedirs(os.path.join(BASE, d), exist_ok=True)
-        self.core = self.stream = self.psp = None
+        self.core = self.stream = None
         self.keys, self.last_pad, self.games = set(), set(), []
+        self.stick_keys = set()
         self.rom_dir = lr.load_chosen(SETTINGS).get("rom_dir", os.path.join(BASE, "roms"))
         icon = os.path.join(BASE, "icon.ico")
         if os.path.exists(icon):
@@ -316,12 +326,14 @@ class Frame(wx.Frame):
         if self.core or i < 0 or not self.menu.IsShown():
             return
         name = self.games[i][1]
-        if games.is_psp(name):
-            self.play_psp(name)
-            return
+        is_psp = games.is_psp(name)
         try:
-            self.core = lr.Core(CORE, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
-                                lr.load_chosen(OPTIONS))
+            if is_psp:
+                psp.prepare(os.path.join(BASE, "system"), BASE)
+            self.core = lr.Core(PSP_CORE if is_psp else CORE,
+                                os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
+                                lr.load_chosen(OPTIONS),
+                                lr.PSP_OPTION_LIST if is_psp else lr.OPTION_LIST)
             ok = self.core.load(os.path.join(self.rom_dir, name))
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop()
@@ -329,9 +341,11 @@ class Frame(wx.Frame):
             return
         if not ok:
             self.stop()
-            self.fail(f"{name} would not load.\n\nThe ROM zip must be from the "
-                      "MAME 2003-Plus (0.78) set.")
+            why = ("PPSSPP could not open this file." if is_psp else
+                   "The ROM zip must be from the MAME 2003-Plus (0.78) set.")
+            self.fail(f"{name} would not load.\n\n{why}")
             return
+        self.pad.analog = is_psp
         self.screen.mode = lr.load_chosen(OPTIONS).get(lr.SCREEN_KEY, lr.SCREEN_SIZES[0])
         if sd:
             try:
@@ -345,25 +359,8 @@ class Frame(wx.Frame):
         self.Layout()
         self.screen.SetFocus()
         self.keys.clear()
+        self.stick_keys.clear()
         self.next_frame = time.perf_counter()
-
-    def play_psp(self, name):
-        if self.psp and self.psp.poll() is None:
-            return  # one PSP game at a time
-        program = ppsspp.find_windows(BASE, lr.load_chosen(SETTINGS).get("ppsspp", ""))
-        if not program:
-            with wx.FileDialog(self, "Where is PPSSPP? Choose PPSSPPWindows64.exe",
-                               wildcard="Programs (*.exe)|*.exe|All files|*",
-                               style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
-                if dialog.ShowModal() != wx.ID_OK:
-                    self.list.SetFocus()
-                    return
-                program = dialog.GetPath()
-            self.remember("ppsspp", program)
-        try:
-            self.psp = ppsspp.start_desktop(program, os.path.join(self.rom_dir, name))
-        except OSError as e:
-            self.fail(f"PPSSPP did not start.\n\n{e}")
 
     def fail(self, message):
         self.SetStatusText(" ".join(message.split()))
@@ -371,6 +368,7 @@ class Frame(wx.Frame):
         self.list.SetFocus()
 
     def stop(self):
+        self.pad.analog = False
         if self.stream:
             self.stream.close()
             self.stream = None
@@ -391,16 +389,17 @@ class Frame(wx.Frame):
             self.ShowFullScreen(not self.IsFullScreen())
         elif key in KEYS:
             self.keys.add(KEYS[key])
+        elif key in STICK_KEYS:
+            self.stick_keys.add(key)
 
     def on_key_up(self, event):
         self.keys.discard(KEYS.get(event.GetKeyCode()))
+        self.stick_keys.discard(event.GetKeyCode())
 
     def tick(self, _):
         pad = self.pad.read()
         new, self.last_pad = pad - self.last_pad, pad
         if not self.core:
-            if self.psp and self.psp.poll() is None:
-                return  # the pad belongs to PPSSPP while it runs
             if not self.IsActive():
                 return
             if self.opts.IsShown():
@@ -441,6 +440,10 @@ class Frame(wx.Frame):
             self.stop()
             return
         self.core.pressed = self.keys | pad
+        stick = [0.0, 0.0]
+        for axis, way in (STICK_KEYS[k] for k in self.stick_keys):
+            stick[axis] += way
+        self.core.analog = tuple(stick) if any(stick) else self.pad.stick
         step, now = 1 / self.core.fps, time.perf_counter()
         self.next_frame = max(self.next_frame, now - step * 3)
         ran = False
@@ -448,6 +451,10 @@ class Frame(wx.Frame):
             self.core.run()
             self.next_frame += step
             ran = True
+            if self.core.stopped:
+                self.stop()
+                self.fail("The game closed. If it never appeared, the file may be damaged.")
+                return
         if ran:
             audio = self.core.take_audio()
             if self.stream and audio:
