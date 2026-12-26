@@ -49,6 +49,12 @@ The core has its own licence, which does not allow commercial use.
 | Back to list | Esc | View + Menu together |
 | Full screen | F11 | |
 
+## MAME engines
+MAME settings has **MAME engine**: *MAME 2003-Plus* (the default; ROMs from its 0.78-based set) or
+*Latest MAME* (newer games, ROMs matching the current set, and slower on modest phones). Game & Watch
+needs Latest MAME, plus each game's ROM zip and its MAME artwork zip in the artwork folder.
+Its own settings appear after you have started a game with it.
+
 ## Options
 The side menu has **MAME settings** and **PPSSPP settings**: screen size, then the engine's own
 options, each kept separately. Changes apply the next time a game starts. A few are left out because

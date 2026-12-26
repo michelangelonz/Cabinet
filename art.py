@@ -9,7 +9,7 @@ def cover_folders(chosen, rom_dir, base):
     return [chosen] + usual if chosen else usual
 
 
-def give_mame(chosen, game, rom_path, system_dir):
+def give_mame(chosen, game, rom_path, system_dir, latest=False):
     """Copy this game's bezel zip to where the MAME core looks for it."""
     if not chosen:
         return
@@ -19,6 +19,6 @@ def give_mame(chosen, game, rom_path, system_dir):
         return
     if os.path.exists(rom_path) and os.path.samefile(source, rom_path):
         return  # the ROM folder was picked: that zip is the game, not its bezel
-    folder = os.path.join(system_dir, "mame2003-plus", "artwork")
+    folder = os.path.join(system_dir, "mame" if latest else "mame2003-plus", "artwork")
     os.makedirs(folder, exist_ok=True)
     shutil.copyfile(source, os.path.join(folder, name))

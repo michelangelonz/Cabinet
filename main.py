@@ -42,12 +42,13 @@ def base_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def core_path(is_psp=False):
+def core_path(is_psp=False, latest=False):
+    name = "ppsspp" if is_psp else "mame" if latest else "mame2003_plus"
     if platform == "android":
-        return "libppsspp.so" if is_psp else "libmame2003_plus.so"  # inside the APK
+        return f"lib{name}.so"  # packaged inside the APK
     ext = {"win": "dll", "macosx": "dylib"}.get(platform, "so")
-    name = "ppsspp" if is_psp else "mame2003_plus"
-    return os.environ.get("PSP_CORE" if is_psp else "MAME_CORE",
+    variable = "PSP_CORE" if is_psp else "MAME_LATEST_CORE" if latest else "MAME_CORE"
+    return os.environ.get(variable,
                           os.path.join(base_dir(), f"{name}_libretro.{ext}"))
 
 
@@ -272,6 +273,8 @@ class OptionsScreen(Screen):
                 chosen[key] = choices[i % len(choices)]
                 button.text = f"{desc}:  {chosen[key]}"
                 libretro.save_chosen(path, chosen)
+                if key == libretro.ENGINE_KEY:  # each engine has its own list
+                    self.app.show_options()
 
             row.bind(on_release=step)
             self.rows.add_widget(row)
@@ -381,8 +384,10 @@ class CabinetApp(App):
 
     def show_options(self, is_psp=False):
         here = os.path.dirname(os.path.abspath(__file__))
+        latest = libretro.latest_mame(
+            libretro.load_chosen(os.path.join(self.base, "options.json")))
         self.options.fill("PPSSPP settings" if is_psp else "MAME settings",
-                          libretro.read_options(here, self.core_dirs()[1], is_psp))
+                          libretro.read_options(here, self.core_dirs()[1], is_psp, latest))
         self.sm.current = "options"
 
     def show_psp_options(self):
@@ -406,15 +411,19 @@ class CabinetApp(App):
         is_psp = games.is_psp(name)
         if is_psp:
             psp.prepare(self.core_dirs()[0], os.path.dirname(os.path.abspath(__file__)))
+        latest = not is_psp and libretro.latest_mame(chosen)
+        if is_psp:
+            option_list, values = libretro.PSP_OPTION_LIST, chosen
         else:
+            option_list, values = libretro.mame_settings(chosen, latest)
             art.give_mame(self.art_dir, name, os.path.join(self.rom_dir, name),
-                          self.core_dirs()[0])
-        self.core = libretro.Core(
-            core_path(is_psp), *self.core_dirs(), chosen,
-            libretro.PSP_OPTION_LIST if is_psp else libretro.OPTION_LIST)
+                          self.core_dirs()[0], latest)
+        self.core = libretro.Core(core_path(is_psp, latest), *self.core_dirs(),
+                                  values, option_list)
         if not self.core.load(os.path.join(self.rom_dir, name)):
             self.stop_game()
             why = ("PPSSPP could not open this file." if is_psp else
+                   "The ROM zip must match the latest MAME set." if latest else
                    "The ROM zip must be from the MAME 2003-Plus (0.78) set.")
             self.fail(f"{name} would not load.\n\n{why}")
             return

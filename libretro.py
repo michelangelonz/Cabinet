@@ -203,6 +203,11 @@ class Core:
             return self._start_gl(C.cast(data, C.POINTER(HWRender))[0])
         elif cmd == 7:   # SHUTDOWN: the game could not start, or has quit
             self.stopped = True
+        elif cmd == 32:  # SET_SYSTEM_AV_INFO: latest MAME changes size and speed
+            av = C.cast(data, C.POINTER(AVInfo))[0]
+            self.fps = av.timing.fps or self.fps
+            if av.geometry.aspect_ratio > 0:
+                self.aspect = av.geometry.aspect_ratio
         elif cmd == 37:  # SET_GEOMETRY
             g = C.cast(data, C.POINTER(Geometry))[0]
             if g.aspect_ratio > 0:
@@ -269,6 +274,23 @@ PSP_OPTION_LIST = "psp_options.json"
 SCREEN_KEY = "cabinet_screen"
 PSP_SCREEN_KEY = "cabinet_psp_screen"
 SCREEN_SIZES = ["Original shape", "A bit wider", "Stretch to fill"]
+ENGINE_KEY = "cabinet_engine"
+ENGINES = ["MAME 2003-Plus", "Latest MAME"]
+NEW_OPTION_LIST = "mame_latest_options.json"
+# latest MAME looks games up in software lists unless told not to, which
+# stops single-game zips such as Game & Watch from loading
+NEW_DEFAULTS = {"mame_softlists_enable": "disabled", "mame_softlists_auto_media": "disabled"}
+
+
+def latest_mame(chosen):
+    return chosen.get(ENGINE_KEY) == ENGINES[1]
+
+
+def mame_settings(chosen, latest):
+    """(option list file, values) for the MAME engine in use."""
+    if latest:
+        return NEW_OPTION_LIST, {**NEW_DEFAULTS, **chosen}
+    return OPTION_LIST, chosen
 
 
 def fit(width, height, aspect, mode):
@@ -289,16 +311,21 @@ HIDDEN = ("ppsspp_backend", "ppsspp_vr_mode", "core_sys_subfolder", "core_save_s
           "_cpu_clock_scale", "change_mac_address", "pro_ad_hoc_server_address")
 
 
-def read_options(bundle_dir, save_dir, is_psp):
+def read_options(bundle_dir, save_dir, is_psp, latest=False):
     """One engine's settings screen: screen size, then everything the engine offers.
 
     The list shipped with Cabinet is there from the start; the one saved when a
     game last loaded takes over from it.
     """
-    core = load_chosen(os.path.join(bundle_dir, "psp_settings.json" if is_psp
-                                    else "mame_settings.json"))
-    core.update(load_chosen(os.path.join(save_dir, PSP_OPTION_LIST if is_psp else OPTION_LIST)))
-    options = {PSP_SCREEN_KEY if is_psp else SCREEN_KEY: ("Screen size", SCREEN_SIZES)}
+    if latest and not is_psp:  # nothing shipped: its list comes from the first game
+        core = load_chosen(os.path.join(save_dir, NEW_OPTION_LIST))
+    else:
+        core = load_chosen(os.path.join(bundle_dir, "psp_settings.json" if is_psp
+                                        else "mame_settings.json"))
+        core.update(load_chosen(os.path.join(save_dir,
+                                             PSP_OPTION_LIST if is_psp else OPTION_LIST)))
+    options = {} if is_psp else {ENGINE_KEY: ("MAME engine", ENGINES)}
+    options[PSP_SCREEN_KEY if is_psp else SCREEN_KEY] = ("Screen size", SCREEN_SIZES)
     options.update((k, v) for k, v in core.items() if not any(word in k for word in HIDDEN))
     return options
 

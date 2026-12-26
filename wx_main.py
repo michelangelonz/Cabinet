@@ -31,6 +31,7 @@ SETTINGS = os.path.join(BASE, "settings.json")
 EXT = {"win32": "dll", "darwin": "dylib"}.get(sys.platform, "so")
 OPTIONS = os.path.join(BASE, "options.json")
 CORE = os.environ.get("MAME_CORE", os.path.join(BASE, "mame2003_plus_libretro." + EXT))
+NEW_CORE = os.environ.get("MAME_LATEST_CORE", os.path.join(BASE, "mame_libretro." + EXT))
 PSP_CORE = os.environ.get("PSP_CORE", os.path.join(BASE, "ppsspp_libretro." + EXT))
 # the PSP's analog stick from the keyboard: (axis, direction)
 STICK_KEYS = {ord("J"): (0, -1), ord("L"): (0, 1), ord("I"): (1, -1), ord("K"): (1, 1)}
@@ -287,7 +288,8 @@ class Frame(wx.Frame):
     def show_options(self, is_psp=False):
         # a packaged .exe has the shipped lists beside it, like its icon
         here = BASE if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
-        self.options = lr.read_options(here, os.path.join(BASE, "saves"), is_psp)
+        self.options = lr.read_options(here, os.path.join(BASE, "saves"), is_psp,
+                                       lr.latest_mame(lr.load_chosen(OPTIONS)))
         self.heading.SetLabel("PPSSPP settings" if is_psp else "MAME settings")
         self.chosen = lr.load_chosen(OPTIONS)
         self.menu.Hide()
@@ -312,6 +314,9 @@ class Frame(wx.Frame):
         at = choices.index(current) if current in choices else 0
         self.chosen[key] = choices[(at + step) % len(choices)]
         lr.save_chosen(OPTIONS, self.chosen)
+        if key == lr.ENGINE_KEY:  # each engine has its own list
+            self.show_options()
+            return
         self.fill_options(i)
 
     def close_options(self):
@@ -342,16 +347,19 @@ class Frame(wx.Frame):
             return
         name = self.games[i][1]
         is_psp = games.is_psp(name)
+        chosen = lr.load_chosen(OPTIONS)
+        latest = not is_psp and lr.latest_mame(chosen)
         try:
             if is_psp:
                 psp.prepare(os.path.join(BASE, "system"), BASE)
+                core, option_list, values = PSP_CORE, lr.PSP_OPTION_LIST, chosen
             else:
+                option_list, values = lr.mame_settings(chosen, latest)
+                core = NEW_CORE if latest else CORE
                 art.give_mame(self.art_dir, name, os.path.join(self.rom_dir, name),
-                              os.path.join(BASE, "system"))
-            self.core = lr.Core(PSP_CORE if is_psp else CORE,
-                                os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
-                                lr.load_chosen(OPTIONS),
-                                lr.PSP_OPTION_LIST if is_psp else lr.OPTION_LIST)
+                              os.path.join(BASE, "system"), latest)
+            self.core = lr.Core(core, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
+                                values, option_list)
             ok = self.core.load(os.path.join(self.rom_dir, name))
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop()
@@ -360,6 +368,7 @@ class Frame(wx.Frame):
         if not ok:
             self.stop()
             why = ("PPSSPP could not open this file." if is_psp else
+                   "The ROM zip must match the latest MAME set." if latest else
                    "The ROM zip must be from the MAME 2003-Plus (0.78) set.")
             self.fail(f"{name} would not load.\n\n{why}")
             return

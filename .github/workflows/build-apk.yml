@@ -38,6 +38,12 @@ jobs:
           unzip -p core.zip mame2003_plus_libretro_android.so > libs/arm64-v8a/libmame2003_plus.so
           test -s libs/arm64-v8a/libmame2003_plus.so
           rm core.zip
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/mame_libretro_android.so.zip
+          unzip -p core.zip mame_libretro_android.so > libs/arm64-v8a/libmame.so
+          test -s libs/arm64-v8a/libmame.so
+          rm core.zip
+          ls -l libs/arm64-v8a
+          readelf -d libs/arm64-v8a/libmame.so | grep NEEDED
       - name: Fetch the PPSSPP core and its data files
         run: |
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/ppsspp_libretro_android.so.zip
@@ -79,6 +85,9 @@ jobs:
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip
           7z e core.zip mame2003_plus_libretro.dll -odist/Cabinet -y
           test -s dist/Cabinet/mame2003_plus_libretro.dll
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame_libretro.dll.zip
+          7z e core.zip mame_libretro.dll -odist/Cabinet -y
+          test -s dist/Cabinet/mame_libretro.dll
           cp icon.ico icon.png mame_settings.json psp_settings.json dist/Cabinet/
           curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/ppsspp_libretro.dll.zip
           7z e core.zip ppsspp_libretro.dll -odist/Cabinet -y
@@ -91,3 +100,14 @@ jobs:
           name: Cabinet-windows
           path: dist/Cabinet
           if-no-files-found: error
+
+  latest-mame-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run a game on the latest MAME core through Cabinet's host
+        run: |
+          curl -fsSL -o core.zip https://buildbot.libretro.com/nightly/linux/x86_64/latest/mame_libretro.so.zip
+          unzip -q core.zip -d "$RUNNER_TEMP"
+          MAME_CORE_FILE="$RUNNER_TEMP/mame_libretro.so" timeout 300 python3 check_latest_mame.py
