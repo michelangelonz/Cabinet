@@ -317,13 +317,19 @@ def read_options(bundle_dir, save_dir, is_psp, latest=False):
     The list shipped with Cabinet is there from the start; the one saved when a
     game last loaded takes over from it.
     """
-    if latest and not is_psp:  # nothing shipped: its list comes from the first game
-        core = load_chosen(os.path.join(save_dir, NEW_OPTION_LIST))
+    if is_psp:
+        shipped, saved = "psp_settings.json", PSP_OPTION_LIST
+    elif latest:
+        shipped, saved = "mame_latest_settings.json", NEW_OPTION_LIST
     else:
-        core = load_chosen(os.path.join(bundle_dir, "psp_settings.json" if is_psp
-                                        else "mame_settings.json"))
-        core.update(load_chosen(os.path.join(save_dir,
-                                             PSP_OPTION_LIST if is_psp else OPTION_LIST)))
+        shipped, saved = "mame_settings.json", OPTION_LIST
+    core = load_chosen(os.path.join(bundle_dir, shipped))
+    core.update(load_chosen(os.path.join(save_dir, saved)))
+    if latest and not is_psp:  # show Cabinet's defaults first, as the ones in use
+        for key, value in NEW_DEFAULTS.items():
+            if key in core:
+                desc, choices = core[key]
+                core[key] = (desc, [value] + [c for c in choices if c != value])
     options = {} if is_psp else {ENGINE_KEY: ("MAME engine", ENGINES)}
     options[PSP_SCREEN_KEY if is_psp else SCREEN_KEY] = ("Screen size", SCREEN_SIZES)
     options.update((k, v) for k, v in core.items() if not any(word in k for word in HIDDEN))

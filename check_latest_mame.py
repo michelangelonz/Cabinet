@@ -1,4 +1,5 @@
 """Build check: can Cabinet's host drive the latest MAME core? (Pong needs no ROMs.)"""
+import json
 import os
 import sys
 import tempfile
@@ -26,5 +27,6 @@ print("picture", width, "x", height, "aspect", round(core.aspect, 3), "fps", rou
 print("settings listed:", len(core.options))
 for key, (desc, choices) in core.options.items():
     print(" ", key, "|", desc, "|", choices[0])
+print("OPTIONS_JSON=" + json.dumps(core.options))
 core.close()
 print("closed cleanly")
