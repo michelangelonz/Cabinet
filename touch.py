@@ -22,8 +22,8 @@ FACE = [("A", lr.B, (0, -1), (0.45, 0.75, 0.15)), ("B", lr.A, (1, 0), (0.85, 0.2
 PADS = [("LT", lr.L2, -1, 0.155, 0.935, 0.29, 0.11), ("LB", lr.L, -1, 0.155, 0.79, 0.23, 0.09),
         ("RT", lr.R2, 1, 0.155, 0.935, 0.29, 0.11), ("RB", lr.R, 1, 0.155, 0.79, 0.23, 0.09),
         ("L3", lr.L3, -1, 0.405, 0.45, 0.10, 0.10), ("R3", lr.R3, 1, 0.505, 0.10, 0.10, 0.10),
-        ("Coin", lr.SELECT, 0, -0.28, 0.10, 0.12, 0.12), ("Start", lr.START, 0, -0.13, 0.10, 0.12, 0.12),
-        ("End", END, 0, 0.26, 0.10, 0.12, 0.12)]
+        ("Coin", lr.SELECT, 0, -0.40, 0.10, 0.12, 0.12), ("Start", lr.START, 0, -0.26, 0.10, 0.12, 0.12),
+        ("End", END, 0, 0.40, 0.10, 0.12, 0.12)]
 LEFT_STICK, DPAD, RIGHT_STICK = range(3)
 
 
@@ -65,7 +65,12 @@ class TouchControls(Widget):
         for text, ident, side, across, up, w, tall in PADS:
             if self.psp and ident == lr.SELECT:
                 text = "Select"
-            out.append((text, ident, *self.at(side, across, up), w * h, tall * h, (1, 1, 1)))
+            x, y = self.at(side, across, up)
+            if side == 0:  # on a squarer screen, stop short of the d-pad and R3
+                x = max(self.x + 0.51 * h, x) if across < -0.3 else \
+                    max(self.x + 0.65 * h, x) if across < 0 else \
+                    min(self.right - 0.635 * h, x)
+            out.append((text, ident, x, y, w * h, tall * h, (1, 1, 1)))
         return out
 
     def sticks(self):
