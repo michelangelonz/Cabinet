@@ -305,13 +305,14 @@ class PlayScreen(Screen):
         super().__init__(**kw)
         root = FloatLayout()
         self.view = GameView()
-        self.controls = TouchControls(self.set_touch, app.stop_game, self.set_stick)
+        self.controls = TouchControls(self.set_touch, app.stop_game, self.set_stick,
+                                      self.set_right_stick)
         for w in (self.view, self.controls):
             root.add_widget(w)
         self.add_widget(root)
         self.app = app
         self.touch_held, self.pad_held = set(), set()
-        self.touch_stick = self.pad_stick = (0.0, 0.0)
+        self.touch_stick = self.pad_stick = self.right_stick = (0.0, 0.0)
 
     def set_touch(self, held):
         self.touch_held = held
@@ -325,6 +326,10 @@ class PlayScreen(Screen):
         self.touch_stick = stick
         self.send()
 
+    def set_right_stick(self, stick):
+        self.right_stick = stick
+        self.send()
+
     def set_pad_stick(self, stick):
         self.pad_stick = stick
         self.send()
@@ -334,6 +339,7 @@ class PlayScreen(Screen):
             self.app.core.pressed = self.touch_held | self.pad_held
             self.app.core.analog = (self.touch_stick if any(self.touch_stick)
                                     else self.pad_stick)
+            self.app.core.analog_right = self.right_stick
 
 
 class CabinetApp(App):

@@ -6,7 +6,7 @@ from array import array
 
 PIX_1555, PIX_8888, PIX_565 = 0, 1, 2
 # joypad button ids
-B, Y, SELECT, START, UP, DOWN, LEFT, RIGHT, A, X, L, R = range(12)
+B, Y, SELECT, START, UP, DOWN, LEFT, RIGHT, A, X, L, R, L2, R2, L3, R3 = range(16)
 
 
 class GameInfo(C.Structure):
@@ -82,6 +82,7 @@ class Core:
         self.gl = None             # off-screen OpenGL, for cores that ask
         self._reset = self._destroy = None
         self.analog = (0.0, 0.0)   # left stick, -1 to 1, down and right positive
+        self.analog_right = (0.0, 0.0)
         self.stopped = False       # the core asked to be closed
         self.chosen = chosen or {}  # option key -> value picked by the user
         self.options = {}          # key -> (description, choices)
@@ -265,7 +266,8 @@ class Core:
 
     def _state(self, port, device, index, ident):
         if port == 0 and device & 0xFF == 5:  # analog
-            return int(self.analog[ident] * 32767) if index == 0 and ident < 2 else 0
+            stick = {0: self.analog, 1: self.analog_right}.get(index)
+            return int(stick[ident] * 32767) if stick and ident < 2 else 0
         return int(port == 0 and device & 0xFF == 1 and ident in self.pressed)
 
 
