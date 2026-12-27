@@ -31,6 +31,10 @@ class Item(ButtonBehavior, Label):
         self.fill.a = 1 if on else 0
 
 
+class Head(ButtonBehavior, BoxLayout):
+    """The icon and title at the top of the open menu; tapping closes it."""
+
+
 class SideMenu(Widget):
     """actions is a list of (label, function). The function for Search is None."""
     def __init__(self, actions, on_search, icon, **kw):
@@ -42,13 +46,15 @@ class SideMenu(Widget):
             Color(*theme.rgba(theme.PANEL, 1))
             self.back = Rectangle()
         self.column = BoxLayout(orientation="vertical")
-        head = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(10),
+        head = Head(size_hint_y=None, height=dp(52), spacing=dp(10),
                          padding=(dp(12), dp(6)))
         head.add_widget(Image(source=icon, size_hint_x=None, width=dp(40)))
         title = Label(text="Cabinet", font_size=dp(24), bold=True, halign="left",
                       valign="middle")
         title.bind(size=lambda w, size: setattr(w, "text_size", size))
         head.add_widget(title)
+        head.bind(on_release=lambda _: self.close())
+        self.head = head
         self.column.add_widget(head)
         self.search = TextInput(hint_text="Type a game name", multiline=False,
                                 size_hint_y=None, height=0, opacity=0, disabled=True)
