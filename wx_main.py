@@ -17,6 +17,7 @@ import artfetch
 import updater
 import games
 import libretro as lr
+import remap
 import psp
 import theme
 from wx_shelf import Shelf
@@ -50,6 +51,7 @@ PAD = {
     pygame.CONTROLLER_BUTTON_X: lr.Y, pygame.CONTROLLER_BUTTON_Y: lr.X,
     pygame.CONTROLLER_BUTTON_LEFTSHOULDER: lr.L, pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: lr.R,
     pygame.CONTROLLER_BUTTON_BACK: lr.SELECT, pygame.CONTROLLER_BUTTON_START: lr.START,
+    pygame.CONTROLLER_BUTTON_LEFTSTICK: lr.L3, pygame.CONTROLLER_BUTTON_RIGHTSTICK: lr.R3,
     pygame.CONTROLLER_BUTTON_DPAD_UP: lr.UP, pygame.CONTROLLER_BUTTON_DPAD_DOWN: lr.DOWN,
     pygame.CONTROLLER_BUTTON_DPAD_LEFT: lr.LEFT, pygame.CONTROLLER_BUTTON_DPAD_RIGHT: lr.RIGHT,
 }
@@ -79,6 +81,10 @@ class Pad:
             self.stick = (0.0, 0.0)
             return set()
         held = {ident for button, ident in PAD.items() if self.pad.get_button(button)}
+        for axis, ident in ((pygame.CONTROLLER_AXIS_TRIGGERLEFT, lr.L2),
+                            (pygame.CONTROLLER_AXIS_TRIGGERRIGHT, lr.R2)):
+            if self.pad.get_axis(axis) > 12000:
+                held.add(ident)
         x = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTX)
         y = self.pad.get_axis(pygame.CONTROLLER_AXIS_LEFTY)
         self.stick = (max(-1.0, x / 32767), max(-1.0, y / 32767))
@@ -322,6 +328,7 @@ class Frame(wx.Frame):
     def show_options(self, is_psp=False):
         # a packaged .exe has the shipped lists beside it, like its icon
         here = BASE if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        self.settings_for, self.mapping_for = is_psp, None
         self.options = lr.read_options(here, os.path.join(BASE, "saves"), is_psp,
                                        lr.latest_mame(lr.load_chosen(OPTIONS)))
         self.heading.SetLabel("PPSSPP settings" if is_psp else "MAME settings")
@@ -333,8 +340,15 @@ class Frame(wx.Frame):
         self.opt_list.SetFocus()
 
     def fill_options(self, select):
-        rows = [f"{desc}:   < {self.chosen.get(key, choices[0])} >"
+        if self.mapping_for is None:
+            rows = ["Button mapping..."] + [
+                f"{desc}:   < {self.chosen.get(key, choices[0])} >"
                 for key, (desc, choices) in self.options.items()]
+        else:
+            psp_side = self.mapping_for
+            rows = [f"{label}:   < {remap.NAMES[remap.button_for(self.chosen, psp_side, a)]} >"
+                    for label, a in remap.ACTIONS[psp_side]]
+            rows += ["Reset to standard", "Back to settings"]
         self.opt_list.Set(rows)
         if rows:
             self.opt_list.SetSelection(select % len(rows))
@@ -343,7 +357,15 @@ class Frame(wx.Frame):
         i = self.opt_list.GetSelection()
         if i < 0:
             return
-        key, (_, choices) = list(self.options.items())[i]
+        if self.mapping_for is not None:
+            self.change_button(i, step)
+            return
+        if i == 0:  # the Button mapping line
+            self.mapping_for = self.settings_for
+            self.heading.SetLabel("PPSSPP buttons" if self.mapping_for else "MAME buttons")
+            self.fill_options(0)
+            return
+        key, (_, choices) = list(self.options.items())[i - 1]
         current = self.chosen.get(key, choices[0])
         at = choices.index(current) if current in choices else 0
         self.chosen[key] = choices[(at + step) % len(choices)]
@@ -351,6 +373,22 @@ class Frame(wx.Frame):
         if key == lr.ENGINE_KEY:  # each engine has its own list
             self.show_options()
             return
+        self.fill_options(i)
+
+    def change_button(self, i, step):
+        psp_side = self.mapping_for
+        actions = remap.ACTIONS[psp_side]
+        if i == len(actions) + 1:
+            self.show_options(psp_side)
+            return
+        if i == len(actions):
+            remap.reset(self.chosen, psp_side)
+        else:
+            action = actions[i][1]
+            at = remap.BUTTONS.index(remap.button_for(self.chosen, psp_side, action))
+            remap.assign(self.chosen, psp_side, action,
+                         remap.BUTTONS[(at + step) % len(remap.BUTTONS)])
+        lr.save_chosen(OPTIONS, self.chosen)
         self.fill_options(i)
 
     def close_options(self):
@@ -394,6 +432,7 @@ class Frame(wx.Frame):
                               os.path.join(BASE, "system"), latest)
             self.core = lr.Core(core, os.path.join(BASE, "system"), os.path.join(BASE, "saves"),
                                 values, option_list)
+            self.core.mapping = remap.table(chosen, is_psp)
             ok = self.core.load(os.path.join(self.rom_dir, name))
         except Exception as e:  # say why, rather than sit on the menu or vanish
             self.stop()

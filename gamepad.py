@@ -8,7 +8,7 @@ from kivy.utils import platform
 import libretro as lr
 
 # SDL's button numbers for a pad on Android
-BUTTONS = {0: lr.B, 1: lr.A, 2: lr.Y, 3: lr.X, 4: lr.SELECT, 6: lr.START,
+BUTTONS = {0: lr.B, 1: lr.A, 2: lr.Y, 3: lr.X, 4: lr.SELECT, 6: lr.START, 7: lr.L3, 8: lr.R3,
            9: lr.L, 10: lr.R, 11: lr.UP, 12: lr.DOWN, 13: lr.LEFT, 14: lr.RIGHT}
 PUSH = 16000  # how far a stick moves before it counts
 
@@ -73,6 +73,10 @@ class Gamepad:
         self.set((stick, "button", button), set())
 
     def axis(self, window, stick, axis, value):
+        if axis in (4, 5):  # the triggers
+            trigger = lr.L2 if axis == 4 else lr.R2
+            self.set((stick, "axis", axis), {trigger} if value > PUSH else set())
+            return
         if axis in (0, 1) and self.analog:
             self.stick[axis] = max(-1.0, min(1.0, value / 32767))
             if self.on_stick:

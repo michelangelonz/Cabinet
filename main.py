@@ -28,6 +28,7 @@ import artfetch
 import updater
 import games
 import libretro
+import remap
 import psp
 import theme
 from gamepad import Gamepad
@@ -260,6 +261,8 @@ def allow_storage():
 
 class OptionsScreen(Screen):
     """The core's own settings. Tap one to step through its choices."""
+    waiting = None  # set while a button is being chosen
+
     def __init__(self, app, **kw):
         super().__init__(**kw)
         self.app = app
@@ -276,11 +279,61 @@ class OptionsScreen(Screen):
         root.add_widget(scroll)
         self.add_widget(root)
 
-    def fill(self, heading, options):
+    def row(self, text, on_tap):
+        row = Button(text=text, size_hint_y=None, height=dp(48),
+                     halign="center", valign="middle")
+        row.bind(size=lambda w, size: setattr(w, "text_size", size))
+        row.bind(on_release=on_tap)
+        self.rows.add_widget(row)
+
+    def fill_buttons(self, is_psp):
+        """The button mapping for one engine. Tap an action to change it."""
+        self.heading.text = "PPSSPP buttons" if is_psp else "MAME buttons"
+        path = os.path.join(self.app.base, "options.json")
+        chosen = libretro.load_chosen(path)
+        self.rows.clear_widgets()
+        for label, action in remap.ACTIONS[is_psp]:
+            name = remap.NAMES[remap.button_for(chosen, is_psp, action)]
+            self.row(f"{label}:  {name}",
+                     lambda _, label=label, action=action: self.pick(is_psp, label, action))
+
+        def reset(_):
+            remap.reset(chosen, is_psp)
+            libretro.save_chosen(path, chosen)
+            self.fill_buttons(is_psp)
+
+        self.row("Reset to standard", reset)
+        self.row("Back to settings", lambda _: self.app.show_options(is_psp))
+
+    def pick(self, is_psp, label, action):
+        """Choose by tapping a name, or by pressing that button on a controller."""
+        grid = GridLayout(cols=4, spacing=dp(6), padding=dp(6))
+        popup = Popup(title=f"Button for {label}: tap one, or press it on your controller",
+                      content=grid, size_hint=(0.9, 0.8))
+
+        def use(button):
+            path = os.path.join(self.app.base, "options.json")
+            chosen = libretro.load_chosen(path)
+            remap.assign(chosen, is_psp, action, button)
+            libretro.save_chosen(path, chosen)
+            self.waiting = None
+            popup.dismiss()
+            self.fill_buttons(is_psp)
+
+        for button, name in remap.NAMES.items():
+            key = Button(text=name)
+            key.bind(on_release=lambda _, button=button: use(button))
+            grid.add_widget(key)
+        self.waiting = use
+        popup.bind(on_dismiss=lambda *_: setattr(self, "waiting", None))
+        popup.open()
+
+    def fill(self, heading, options, is_psp=False):
         self.heading.text = heading
         path = os.path.join(self.app.base, "options.json")
         chosen = libretro.load_chosen(path)
         self.rows.clear_widgets()
+        self.row("Button mapping", lambda _: self.fill_buttons(is_psp))
         for key, (desc, choices) in options.items():
             value = chosen.get(key, choices[0])
             row = Button(text=f"{desc}:  {value}", size_hint_y=None, height=dp(48),
@@ -448,7 +501,7 @@ class CabinetApp(App):
         latest = libretro.latest_mame(
             libretro.load_chosen(os.path.join(self.base, "options.json")))
         self.options.fill("PPSSPP settings" if is_psp else "MAME settings",
-                          libretro.read_options(here, self.core_dirs()[1], is_psp, latest))
+                          libretro.read_options(here, self.core_dirs()[1], is_psp, latest), is_psp)
         self.sm.current = "options"
 
     def show_psp_options(self):
@@ -481,6 +534,7 @@ class CabinetApp(App):
                           self.core_dirs()[0], latest)
         self.core = libretro.Core(core_path(is_psp, latest), *self.core_dirs(),
                                   values, option_list)
+        self.core.mapping = remap.table(chosen, is_psp)
         if not self.core.load(os.path.join(self.rom_dir, name)):
             self.stop_game()
             why = ("PPSSPP could not open this file." if is_psp else
@@ -593,6 +647,11 @@ class CabinetApp(App):
             self.game.set_pad(held)
             return
         self.game.pad_held = set()
+        if self.options.waiting:  # choosing a button: this press is the answer
+            pressed = new & set(remap.NAMES)
+            if pressed:
+                self.options.waiting(min(pressed))
+            return
         if self.sm.current != "menu":
             if libretro.A in new:  # Xbox B
                 self.sm.current = "menu"

@@ -60,6 +60,11 @@ Each engine has its own settings.
 (a large download). **Use the built-in engines** goes back if a new one misbehaves. ROM sets may
 need updating to match a newer MAME.
 
+## Button mapping
+The first line of **MAME settings** and **PPSSPP settings** sets which button does what, for the
+on-screen controls, a controller and the keyboard. The two are separate. Giving an action a button
+that another one had swaps them.
+
 ## Artwork
 Cabinet fetches missing covers from the LaunchBox Games Database in the background. The first
 time, it downloads LaunchBox's game list (about 110 MB; use Wi-Fi). Your own pictures in the
