@@ -6,7 +6,7 @@ import slide
 import theme
 
 HEADER = 64  # kept clear for the icon and title
-BRAND = wx.Rect(8, 8, 162, 48)  # clicking the icon or title opens the menu
+BRAND = wx.Rect(8, 8, 198, 48)  # clicking the menu mark, icon or title opens the menu
 
 BACK = wx.Colour(*theme.BACKGROUND)
 
@@ -84,9 +84,13 @@ class Shelf(wx.Panel):
         gc.DrawText(value, x, cy - gc.GetTextExtent(value)[1] / 2)
 
     def brand(self, gc):
+        gc.SetPen(wx.TRANSPARENT_PEN)
+        gc.SetBrush(wx.Brush(wx.Colour(235, 235, 235)))
+        for y in (23, 31, 39):  # the three-line menu mark
+            gc.DrawRectangle(16, y, 24, 3)
         if self.icon:
-            gc.DrawBitmap(gc.CreateBitmapFromImage(self.icon), 12, 12, 40, 40)
-        self.line(gc, "Cabinet", 26, 62, 32, bold=True)
+            gc.DrawBitmap(gc.CreateBitmapFromImage(self.icon), 50, 12, 40, 40)
+        self.line(gc, "Cabinet", 26, 100, 32, bold=True)
 
     def draw_chrome(self, gc, width, height):
         """The title and messages, then the menu itself when it is open."""

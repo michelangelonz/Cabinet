@@ -31,8 +31,25 @@ class Item(ButtonBehavior, Label):
         self.fill.a = 1 if on else 0
 
 
+class Burger(Widget):
+    """The three-line menu mark, drawn so it needs no picture or symbol font."""
+    def __init__(self, **kw):
+        kw.setdefault("size_hint_x", None)
+        kw.setdefault("width", dp(24))
+        super().__init__(**kw)
+        with self.canvas:
+            Color(*theme.rgba(theme.TEXT))
+            self.lines = [Rectangle() for _ in range(3)]
+        self.bind(pos=self.place, size=self.place)
+
+    def place(self, *_):
+        for line, step in zip(self.lines, (-1, 0, 1)):
+            line.pos = self.x, self.center_y + step * dp(7) - dp(1.5)
+            line.size = self.width, dp(3)
+
+
 class Head(ButtonBehavior, BoxLayout):
-    """The icon and title at the top of the open menu; tapping closes it."""
+    """The menu mark, icon and title at the top of the open menu; tapping closes it."""
 
 
 class SideMenu(Widget):
@@ -48,6 +65,7 @@ class SideMenu(Widget):
         self.column = BoxLayout(orientation="vertical")
         head = Head(size_hint_y=None, height=dp(52), spacing=dp(10),
                          padding=(dp(12), dp(6)))
+        head.add_widget(Burger())
         head.add_widget(Image(source=icon, size_hint_x=None, width=dp(40)))
         title = Label(text="Cabinet", font_size=dp(24), bold=True, halign="left",
                       valign="middle")

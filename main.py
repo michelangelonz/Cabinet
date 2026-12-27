@@ -32,7 +32,7 @@ import psp
 import theme
 from gamepad import Gamepad
 from shelf import Shelf
-from sidemenu import SideMenu
+from sidemenu import Burger, SideMenu
 from touch import TouchControls
 
 
@@ -154,13 +154,14 @@ class MenuScreen(Screen):
             ("Exit", app.stop),
         ], self.refresh, app.icon)
         self.search = self.side.search
-        header = Header(size_hint=(None, None), size=(dp(178), dp(48)),
+        header = Header(size_hint=(None, None), size=(dp(212), dp(48)),
                            spacing=dp(10), padding=(dp(12), dp(4)),
                            pos_hint={"x": 0, "top": 0.99})
+        header.add_widget(Burger())
         header.add_widget(Image(source=app.icon, size_hint_x=None, width=dp(40)))
         header.add_widget(Label(text="Cabinet", font_size=dp(24), bold=True,
                                 size_hint_x=None, width=dp(104)))
-        header.bind(on_release=lambda _: self.open_menu())  # icon or title
+        header.bind(on_release=lambda _: self.open_menu())  # mark, icon or title
         self.status = Label(size_hint=(0.5, None), height=dp(48), halign="right",
                             valign="middle", color=theme.rgba(theme.MUTED),
                             pos_hint={"right": 0.98, "top": 1})
