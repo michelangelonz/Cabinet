@@ -18,12 +18,13 @@ FACE_AT, FACE_GAP, FACE_SIZE = (1, 0.255, 0.55), 0.105, 0.112
 # Arcade buttons 1 to 6 are A, B, X, Y, LB, RB, as on a real pad
 FACE = [("A", lr.B, (0, -1), (0.45, 0.75, 0.15)), ("B", lr.A, (1, 0), (0.85, 0.25, 0.22)),
         ("X", lr.Y, (-1, 0), (0.15, 0.50, 0.90)), ("Y", lr.X, (0, 1), (0.95, 0.66, 0.05))]
-# label, id, side, across, up, width, height
+START_OUT = 0.305  # Start and End sit this far either side of the middle
+# label, id, side, across, up, width, height (Coin is placed by buttons)
 PADS = [("LT", lr.L2, -1, 0.155, 0.935, 0.29, 0.11), ("LB", lr.L, -1, 0.155, 0.79, 0.23, 0.09),
         ("RT", lr.R2, 1, 0.155, 0.935, 0.29, 0.11), ("RB", lr.R, 1, 0.155, 0.79, 0.23, 0.09),
         ("L3", lr.L3, -1, 0.405, 0.45, 0.10, 0.10), ("R3", lr.R3, 1, 0.505, 0.10, 0.10, 0.10),
-        ("Coin", lr.SELECT, 0, -0.47, 0.10, 0.12, 0.12), ("Start", lr.START, 0, -0.26, 0.10, 0.12, 0.12),
-        ("End", END, 0, 0.40, 0.10, 0.12, 0.12)]
+        ("Coin", lr.SELECT, 0, 0.0, 0.10, 0.12, 0.12), ("Start", lr.START, 0, -START_OUT, 0.10, 0.12, 0.12),
+        ("End", END, 0, START_OUT, 0.10, 0.12, 0.12)]
 LEFT_STICK, DPAD, RIGHT_STICK = range(3)
 
 
@@ -66,10 +67,12 @@ class TouchControls(Widget):
             if self.psp and ident == lr.SELECT:
                 text = "Select"
             x, y = self.at(side, across, up)
-            if side == 0:  # on a squarer screen, stop short of the d-pad and R3
-                x = max(self.x + 0.51 * h, x) if across < -0.3 else \
-                    max(self.x + 0.65 * h, x) if across < 0 else \
-                    min(self.right - 0.635 * h, x)
+            if ident == lr.SELECT:  # halfway from the d-pad to Start
+                dx, _, radius = self.sticks()[DPAD]
+                sx = max(self.x + 0.65 * h, self.center_x - START_OUT * h)
+                x = (dx + radius + sx - w * h / 2) / 2
+            elif side == 0:  # on a squarer screen, stop short of the d-pad and R3
+                x = max(self.x + 0.65 * h, x) if across < 0 else min(self.right - 0.635 * h, x)
             out.append((text, ident, x, y, w * h, tall * h, (1, 1, 1)))
         return out
 

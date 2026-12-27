@@ -75,7 +75,7 @@ Turn on MAME's "Display MAME Menu" to reach its in-game menu (DIP switches and s
 A big-screen row of covers: swipe, use the arrow keys or the pad, then tap the middle cover, press Enter or press A. The side menu (Back, Search, About, MAME settings, PPSSPP settings, ROM folder, Scan, Exit) opens from the icon or title, Esc or the Android back button, or the pad's Menu or Y button. On Windows, L and R bumpers jump ten.
 
 ## Controls on Android
-On screen, laid out like a console pad: two sticks, d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), LT, RT, L3, R3, and Coin and Start left of the bottom middle with End to the right.
+On screen, laid out like a console pad: two sticks, d-pad, A B X Y, LB, RB (arcade buttons 1 to 6), LT, RT, L3, R3, and Coin, Start and End along the bottom.
 
 A Bluetooth Xbox controller works once it is paired in Android's Bluetooth settings: View is Coin, Menu is Start, View and Menu together end the game. The on-screen controls hide while you use it; tap the picture to get them back.
 
