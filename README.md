@@ -60,6 +60,11 @@ Each engine has its own settings.
 (a large download). **Use the built-in engines** goes back if a new one misbehaves. ROM sets may
 need updating to match a newer MAME.
 
+## Editing the touch controls
+**Edit touch controls**, in MAME settings or PPSSPP settings (Android), lets you drag any control,
+make it bigger or smaller, hide it, fade them all, and choose what a button does. Each engine has
+its own layout. **Reset all** returns to the standard one.
+
 ## Button mapping
 The first line of **MAME settings** and **PPSSPP settings** sets which button does what, for the
 on-screen controls, a controller and the keyboard. The two are separate. Giving an action a button

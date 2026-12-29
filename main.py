@@ -27,6 +27,7 @@ import art
 import artfetch
 import updater
 import games
+import layout
 import libretro
 import remap
 import psp
@@ -34,7 +35,7 @@ import theme
 from gamepad import Gamepad
 from shelf import Shelf
 from sidemenu import Burger, SideMenu
-from touch import TouchControls
+from touch import LAYOUT_KEYS, TouchControls
 
 
 def base_dir():
@@ -333,6 +334,7 @@ class OptionsScreen(Screen):
         path = os.path.join(self.app.base, "options.json")
         chosen = libretro.load_chosen(path)
         self.rows.clear_widgets()
+        self.row("Edit touch controls", lambda _: self.app.edit_controls(is_psp))
         self.row("Button mapping", lambda _: self.fill_buttons(is_psp))
         for key, (desc, choices) in options.items():
             value = chosen.get(key, choices[0])
@@ -422,6 +424,8 @@ class CabinetApp(App):
         self.sm.add_widget(self.game)
         self.options = OptionsScreen(self, name="options")
         self.sm.add_widget(self.options)
+        self.editor = layout.LayoutScreen(self, name="layout")
+        self.sm.add_widget(self.editor)
         self.folder = FolderScreen(self, name="folder")
         self.sm.add_widget(self.folder)
         Window.clearcolor = theme.rgba(theme.BACKGROUND)
@@ -504,6 +508,10 @@ class CabinetApp(App):
                           libretro.read_options(here, self.core_dirs()[1], is_psp, latest), is_psp)
         self.sm.current = "options"
 
+    def edit_controls(self, is_psp):
+        self.editor.open(is_psp)
+        self.sm.current = "layout"
+
     def show_psp_options(self):
         self.show_options(True)
 
@@ -543,6 +551,7 @@ class CabinetApp(App):
             self.fail(f"{name} would not load.\n\n{why}")
             return
         self.game.controls.set_psp(is_psp)
+        self.game.controls.set_layout(chosen.get(LAYOUT_KEYS[is_psp], {}))
         self.pad.analog_mode(is_psp)
         self.screen_mode = chosen.get(libretro.PSP_SCREEN_KEY if is_psp else libretro.SCREEN_KEY,
                                       libretro.SCREEN_SIZES[0])
@@ -633,7 +642,10 @@ class CabinetApp(App):
                 return False
             return True
         if key == 27:
-            self.stop_game()
+            if self.sm.current == "layout":
+                self.editor.done()
+            else:
+                self.stop_game()
             return True
         return False
 

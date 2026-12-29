@@ -26,6 +26,14 @@ PADS = [("LT", lr.L2, -1, 0.155, 0.935, 0.29, 0.11), ("LB", lr.L, -1, 0.155, 0.7
         ("Coin", lr.SELECT, 0, 0.0, 0.10, 0.12, 0.12), ("Start", lr.START, 0, -START_OUT, 0.10, 0.12, 0.12),
         ("End", END, 0, START_OUT, 0.10, 0.12, 0.12)]
 LEFT_STICK, DPAD, RIGHT_STICK = range(3)
+STICK_KEYS = ("lstick", "dpad", "rstick")
+# the player's own layout is kept separately for each engine
+LAYOUT_KEYS = {False: "cabinet_layout_mame", True: "cabinet_layout_psp"}
+SIZES = (0.6, 1.8)  # smallest and largest a control can be made
+
+
+def key_of(ident):
+    return "end" if ident == END else f"b{ident}"
 
 
 def directions(dx, dy):
@@ -46,11 +54,33 @@ class TouchControls(Widget):
         self.touches = {}  # touch uid -> set of button ids
         self.knobs = {}    # stick number -> where the thumb is on it
         self.labels = {}   # (text, size) -> texture; making one is slow
+        self.items = {}    # control key -> {"dx", "dy", "size", "hide"}
+        self.alpha = 1.0   # how solid the controls are
         self.bind(pos=self.redraw, size=self.redraw)
 
     def set_psp(self, psp):
         self.psp = psp
         self.redraw()
+
+    def set_layout(self, layout):
+        """A saved layout: moves are in screen heights, so they suit any phone."""
+        self.items = {k: dict(v) for k, v in layout.get("items", {}).items()}
+        self.alpha = self.opacity = layout.get("opacity", 1.0)
+        self.redraw()
+
+    def layout(self):
+        return {"opacity": self.alpha, "items": self.items}
+
+    def hidden(self, key):
+        return key != "end" and self.items.get(key, {}).get("hide", False)
+
+    def placed(self, key, x, y):
+        """Where the player put this control, kept on screen, and its scale."""
+        item = self.items.get(key, {})
+        x += item.get("dx", 0) * self.height
+        y += item.get("dy", 0) * self.height
+        return (min(max(x, self.x), self.right), min(max(y, self.y), self.top),
+                item.get("size", 1.0))
 
     def at(self, side, across, up):
         across *= self.height
@@ -68,27 +98,38 @@ class TouchControls(Widget):
                 text = "Select"
             x, y = self.at(side, across, up)
             if ident == lr.SELECT:  # halfway from the d-pad to Start
-                dx, _, radius = self.sticks()[DPAD]
+                dx, _ = self.at(*DPAD_AT[:3])
+                radius = DPAD_AT[3] * h / 2
                 sx = max(self.x + 0.65 * h, self.center_x - START_OUT * h)
                 x = (dx + radius + sx - w * h / 2) / 2
             elif side == 0:  # on a squarer screen, stop short of the d-pad and R3
                 x = max(self.x + 0.65 * h, x) if across < 0 else min(self.right - 0.635 * h, x)
             out.append((text, ident, x, y, w * h, tall * h, (1, 1, 1)))
-        return out
+        moved = []
+        for text, ident, x, y, w, tall, colour in out:
+            x, y, scale = self.placed(key_of(ident), x, y)
+            moved.append((text, ident, x, y, w * scale, tall * scale, colour))
+        return moved
 
     def sticks(self):
         """Left stick, d-pad, right stick: (centre x, centre y, radius)."""
-        return [(*self.at(*where[:3]), where[3] * self.height / 2)
-                for where in (STICK_AT, DPAD_AT, RIGHT_STICK_AT)]
+        out = []
+        for key, where in zip(STICK_KEYS, (STICK_AT, DPAD_AT, RIGHT_STICK_AT)):
+            x, y, scale = self.placed(key, *self.at(*where[:3]))
+            out.append((x, y, where[3] * self.height / 2 * scale))
+        return out
 
     def _under(self, x, y):
         slack = 0.012 * self.height
         return {ident for _, ident, bx, by, w, h, _c in self.buttons()
-                if abs(x - bx) <= w / 2 + slack and abs(y - by) <= h / 2 + slack}
+                if abs(x - bx) <= w / 2 + slack and abs(y - by) <= h / 2 + slack
+                and not self.hidden(key_of(ident))}
 
     def _hit(self, x, y, held_by):
         """held_by is the stick a thumb started on, else None."""
         for n, (cx, cy, radius) in enumerate(self.sticks()):
+            if self.hidden(STICK_KEYS[n]):
+                continue
             dx, dy = x - cx, y - cy
             dist = math.hypot(dx, dy)
             # a thumb that started on a stick keeps steering outside it
@@ -121,9 +162,9 @@ class TouchControls(Widget):
     def on_touch_down(self, touch):
         hit, stick = self._hit(*touch.pos, None)
         if not hit and stick is None:
-            self.opacity = 1  # tap the picture to bring hidden controls back
+            self.opacity = self.alpha  # tap the picture to bring hidden controls back
             return False
-        self.opacity = 1
+        self.opacity = self.alpha
         touch.grab(self)
         touch.ud["stick"] = stick
         self.touches[touch.uid] = hit
@@ -207,6 +248,8 @@ class TouchControls(Widget):
         with self.canvas:
             sticks = self.sticks()
             for n in (LEFT_STICK, RIGHT_STICK):
+                if self.hidden(STICK_KEYS[n]):
+                    continue
                 x, y, r = sticks[n]
                 self.ring(x, y, r, grey, False)
                 k = r * 0.58
@@ -215,10 +258,13 @@ class TouchControls(Widget):
                 Ellipse(pos=(kx - k, ky - k), size=(2 * k, 2 * k))
                 Color(*grey, 0.9)
                 Line(circle=(kx, ky, k), width=dp(1.2))
-            x, y, r = sticks[DPAD]
-            self.ring(x, y, r, grey, False)
-            self.dpad(x, y, r * 0.9, held)
+            if not self.hidden("dpad"):
+                x, y, r = sticks[DPAD]
+                self.ring(x, y, r, grey, False)
+                self.dpad(x, y, r * 0.9, held)
             for text, ident, bx, by, w, h, colour in self.buttons():
+                if self.hidden(key_of(ident)):
+                    continue
                 down = ident in held
                 if w != h:
                     box = (bx - w / 2, by - h / 2, w, h)
