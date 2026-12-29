@@ -61,9 +61,11 @@ Each engine has its own settings.
 need updating to match a newer MAME.
 
 ## Editing the touch controls
-**Edit touch controls**, in MAME settings or PPSSPP settings (Android), lets you drag any control,
-make it bigger or smaller, hide it, fade them all, and choose what a button does. Each engine has
-its own layout. **Reset all** returns to the standard one.
+**Edit touch controls**, in MAME settings or PPSSPP settings (Android). Drag any control to move it,
+use the sliders for its size and for the opacity of them all, hide it, or choose what a button does.
+The tool panel starts at the bottom; drag a bare part of it to move it, or collapse it.
+**Grid** shows guide lines and **Snap** lines controls up with them. Nothing is kept until
+**Save & Quit**. Each engine has its own layout. **Reset** returns to the standard one.
 
 ## Button mapping
 The first line of **MAME settings** and **PPSSPP settings** sets which button does what, for the
