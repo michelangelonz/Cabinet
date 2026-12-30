@@ -67,6 +67,10 @@ The tool panel starts at the bottom; drag a bare part of it to move it, or colla
 **Grid** shows guide lines and **Snap** lines controls up with them. Nothing is kept until
 **Save & Quit**. Each engine has its own layout. **Reset** returns to the standard one.
 
+## Settings with a controller (Android)
+In MAME or PPSSPP settings, the d-pad or left stick moves up and down, left and right change a
+setting, **A** selects and **B** goes back. A keyboard's arrows, Enter and Esc do the same.
+
 ## Button mapping
 The first line of **MAME settings** and **PPSSPP settings** sets which button does what, for the
 on-screen controls, a controller and the keyboard. The two are separate. Giving an action a button

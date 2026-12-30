@@ -263,6 +263,8 @@ def allow_storage():
 class OptionsScreen(Screen):
     """The core's own settings. Tap one to step through its choices."""
     waiting = None  # set while a button is being chosen
+    focus = None    # the row a controller or keyboard is on; none for touch
+    parent_is_settings = None  # on the button list: which settings it came from
 
     def __init__(self, app, **kw):
         super().__init__(**kw)
@@ -271,11 +273,12 @@ class OptionsScreen(Screen):
         back = Button(text="BACK", size_hint_y=None, height=dp(48))
         back.bind(on_release=lambda _: setattr(app.sm, "current", "menu"))
         root.add_widget(back)
+        self.back_button = back
         self.heading = Label(size_hint_y=None, height=dp(32), font_size=dp(20), bold=True)
         root.add_widget(self.heading)
         self.rows = GridLayout(cols=1, spacing=dp(4), size_hint_y=None)
         self.rows.bind(minimum_height=self.rows.setter("height"))
-        scroll = ScrollView()
+        self.scroll = scroll = ScrollView()
         scroll.add_widget(self.rows)
         root.add_widget(scroll)
         self.add_widget(root)
@@ -287,9 +290,55 @@ class OptionsScreen(Screen):
         row.bind(on_release=on_tap)
         self.rows.add_widget(row)
 
+    def items(self):
+        """BACK and then the rows, top to bottom."""
+        return [self.back_button] + self.rows.children[::-1]
+
+    def show_focus(self):
+        items = self.items()
+        for i, item in enumerate(items):
+            on = i == self.focus
+            item.background_color = theme.rgba(theme.ACCENT) if on else (1, 1, 1, 1)
+        if self.focus and self.scroll.height < self.rows.height:
+            # set it outright: a scroll_to would run before the rows are placed
+            below = len(items) - 1 - self.focus
+            self.scroll.scroll_y = min(max(below / max(len(items) - 2, 1), 0), 1)
+
+    def keep_focus(self, heading):
+        """A refill of the same list stays put; a new list starts at the top."""
+        if heading != self.heading.text and self.focus is not None:
+            self.focus = 1
+        self.heading.text = heading
+
+    def move(self, by):
+        count = len(self.items())
+        self.focus = 1 if self.focus is None else (self.focus + by) % count
+        self.show_focus()
+
+    def activate(self, by=1):
+        if self.focus is None:
+            return self.move(0)
+        item = self.items()[min(self.focus, len(self.items()) - 1)]
+        if hasattr(item, "step"):
+            item.step(item, by)
+        elif by > 0:
+            item.dispatch("on_release")
+
+    def change(self, by):
+        """Left and right only alter settings; they never open anything."""
+        if self.focus is not None and hasattr(self.items()[self.focus], "step"):
+            self.activate(by)
+
+    def back(self):
+        if self.parent_is_settings is None:
+            self.app.sm.current = "menu"
+        else:
+            self.app.show_options(self.parent_is_settings)
+
     def fill_buttons(self, is_psp):
         """The button mapping for one engine. Tap an action to change it."""
-        self.heading.text = "PPSSPP buttons" if is_psp else "MAME buttons"
+        self.keep_focus("PPSSPP buttons" if is_psp else "MAME buttons")
+        self.parent_is_settings = is_psp
         path = os.path.join(self.app.base, "options.json")
         chosen = libretro.load_chosen(path)
         self.rows.clear_widgets()
@@ -305,6 +354,7 @@ class OptionsScreen(Screen):
 
         self.row("Reset to standard", reset)
         self.row("Back to settings", lambda _: self.app.show_options(is_psp))
+        self.show_focus()
 
     def pick(self, is_psp, label, action):
         """Choose by tapping a name, or by pressing that button on a controller."""
@@ -330,7 +380,8 @@ class OptionsScreen(Screen):
         popup.open()
 
     def fill(self, heading, options, is_psp=False):
-        self.heading.text = heading
+        self.keep_focus(heading)
+        self.parent_is_settings = None
         path = os.path.join(self.app.base, "options.json")
         chosen = libretro.load_chosen(path)
         self.rows.clear_widgets()
@@ -342,17 +393,19 @@ class OptionsScreen(Screen):
                          halign="center", valign="middle")
             row.bind(size=lambda w, size: setattr(w, "text_size", size))
 
-            def step(button, key=key, desc=desc, choices=choices):
+            def step(button, by=1, key=key, desc=desc, choices=choices):
                 current = chosen.get(key, choices[0])
-                i = choices.index(current) + 1 if current in choices else 0
+                i = choices.index(current) + by if current in choices else 0
                 chosen[key] = choices[i % len(choices)]
                 button.text = f"{desc}:  {chosen[key]}"
                 libretro.save_chosen(path, chosen)
                 if key == libretro.ENGINE_KEY:  # each engine has its own list
                     self.app.show_options()
 
-            row.bind(on_release=step)
+            row.bind(on_release=lambda button, step=step: step(button))
+            row.step = step
             self.rows.add_widget(row)
+        self.show_focus()
 
 
 class PlayScreen(Screen):
@@ -641,6 +694,18 @@ class CabinetApp(App):
             else:
                 return False
             return True
+        if self.sm.current == "options":
+            if key in (273, 274):
+                self.options.move(1 if key == 274 else -1)
+            elif key in (275, 276):
+                self.options.change(1 if key == 275 else -1)
+            elif key in (13, 271):
+                self.options.activate()
+            elif key == 27:
+                self.options.back()
+            else:
+                return False
+            return True
         if key == 27:
             if self.sm.current == "layout":
                 self.editor.done()
@@ -664,9 +729,26 @@ class CabinetApp(App):
             if pressed:
                 self.options.waiting(min(pressed))
             return
+        if self.sm.current == "options":
+            if libretro.UP in new:
+                self.options.move(-1)
+            elif libretro.DOWN in new:
+                self.options.move(1)
+            elif libretro.LEFT in new:
+                self.options.change(-1)
+            elif libretro.RIGHT in new:
+                self.options.change(1)
+            elif libretro.B in new:  # Xbox A
+                self.options.activate()
+            elif libretro.A in new:  # Xbox B
+                self.options.back()
+            return
         if self.sm.current != "menu":
             if libretro.A in new:  # Xbox B
-                self.sm.current = "menu"
+                if self.sm.current == "layout":
+                    self.editor.done()
+                else:
+                    self.sm.current = "menu"
             return
         side, shelf = self.menu.side, self.menu.shelf
         if side.parent:
