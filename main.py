@@ -298,7 +298,9 @@ class OptionsScreen(Screen):
         items = self.items()
         for i, item in enumerate(items):
             on = i == self.focus
-            item.background_color = theme.rgba(theme.ACCENT) if on else (1, 1, 1, 1)
+            # the tint multiplies the grey button, so it is pushed past full
+            item.background_color = ([c * 2.4 for c in theme.rgba(theme.ACCENT)[:3]] + [1]
+                                     if on else (1, 1, 1, 1))
         if self.focus and self.scroll.height < self.rows.height:
             # set it outright: a scroll_to would run before the rows are placed
             below = len(items) - 1 - self.focus
